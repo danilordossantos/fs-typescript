@@ -6,9 +6,10 @@ import { Box, Button, FormControl, InputLabel, MenuItem, Select, TextField, Typo
 interface Props {
     onSubmit: (entry: EntryWithoutId) => Promise<boolean>;
     diagnoses: Diagnosis[];
+    onCancel: () => void;
 }
 
-const AddEntryForm = ({ onSubmit, diagnoses }: Props) => {
+const AddEntryForm = ({ onSubmit, diagnoses, onCancel }: Props) => {
     const [description, setDescription] = useState('');
     const [date, setDate] = useState('');
     const [specialist, setSpecialist] = useState('');
@@ -237,6 +238,9 @@ const AddEntryForm = ({ onSubmit, diagnoses }: Props) => {
                 )}
                 <Button type="submit" variant="contained" sx={{ mt: 2 }}>
                     Add
+                </Button>
+                <Button type="button" variant="text" sx={{ mt: 2, ml: 2 }} onClick={onCancel}>
+                    Cancel
                 </Button>
             </form>
         </Box>
