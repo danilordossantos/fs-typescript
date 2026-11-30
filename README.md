@@ -18,6 +18,20 @@ The repository has four apps. They start with small typed scripts and end with *
 | [`patientor`](./patientor) | Patient records app: patients, diagnoses and three kinds of medical entries | Express, Zod, React, React Router, Material UI |
 | [`healthapp-tests`](./healthapp-tests) · [`patientor-api-tests`](./patientor-api-tests) · [`patientor-tests`](./patientor-tests) | Playwright test suites run by GitHub Actions | Playwright |
 
+### What problem each project solves
+
+**Patientor: keeping a patient's medical history in one place.**
+In a small clinic, a patient's information is often spread across paper forms, spreadsheets and notes from different visits, so it is hard to see the full history before an appointment. Patientor gives staff one place to register patients and record every visit: routine health checks with a risk rating, occupational healthcare visits with the employer and any sick leave, and hospital stays with discharge date and criteria. Each visit links to standard diagnosis codes (ICD-10) shown with their names. Sensitive data such as the social security number stays on the server and never reaches the patient list.
+
+**Health app: turning raw numbers into useful feedback.**
+Height and weight alone do not say much, and neither does a list of daily exercise hours. The health app calculates the BMI and classifies the result, and compares a period of training against a daily target, returning the average, a rating and a short description. It runs from the command line or as an HTTP API, so other apps can use the same calculations.
+
+**Flight Diaries: logging flights in a consistent format.**
+Notes about flights written as free text are hard to compare later. The app records each flight with a date, the weather and the visibility, chosen from fixed options so every entry follows the same format, plus an optional comment. Invalid input is rejected by the backend and the reason is shown in the form, so bad data never gets saved.
+
+**Course info: showing different kinds of course parts correctly.**
+A course is made of parts that do not all have the same information: some have a description, some a group project count, some background material. The app renders each kind with the fields it actually has. The compiler checks that every kind is handled, so a new kind cannot be forgotten in the interface.
+
 ### Patientor
 
 The main project of the course. With it you can:
@@ -82,7 +96,7 @@ The patient list must not include social security numbers. The service maps pati
 
 ## Tests
 
-Each suite runs in its own GitHub Actions workflow on every push to `master`. Patientor's E2E suite also runs on pull requests. The suites come from the course template; my work was enabling the workflows and keeping the apps passing.
+Each suite runs in its own GitHub Actions workflow on every push and every pull request to `master`. The suites come from the course template; my work was enabling the workflows and keeping the apps passing.
 
 | Suite | Type | Tests | What it covers |
 | --- | --- | --- | --- |
