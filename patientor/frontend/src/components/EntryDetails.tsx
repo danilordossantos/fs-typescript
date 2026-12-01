@@ -1,17 +1,20 @@
 import { assertNever } from "../utils";
-import { Diagnosis, Entry } from "../types";
+import { Diagnosis, EntryWithAuthor } from "../types";
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import HealthRatingBar from "./HealthRatingBar";
-import { Card, CardContent, List, ListItem, ListItemText, Typography } from "@mui/material";
+import { Button, Card, CardActions, CardContent, List, ListItem, ListItemText, Typography } from "@mui/material";
 
 interface Props {
-    entry: Entry;
+    entry: EntryWithAuthor;
     diagnoses: Diagnosis[];
+    onEdit: () => void;
+    // Only passed for admins, who are the only users allowed to delete entries.
+    onDelete?: () => void;
 }
 
-const EntryDetails = ({ entry, diagnoses }: Props) => {
+const EntryDetails = ({ entry, diagnoses, onEdit, onDelete }: Props) => {
     const typeDetails = () => {
         switch (entry.type) {
             case "Hospital":
@@ -64,7 +67,16 @@ const EntryDetails = ({ entry, diagnoses }: Props) => {
                 )}
                 {typeDetails()}
                 <Typography variant="body1">diagnosed by {entry.specialist}</Typography>
+                {entry.createdBy && (
+                    <Typography variant="body2" color="text.secondary">
+                        Created by {entry.createdBy.username}
+                    </Typography>
+                )}
             </CardContent>
+            <CardActions>
+                <Button size="small" onClick={onEdit}>Edit</Button>
+                {onDelete && <Button size="small" color="error" onClick={onDelete}>Delete</Button>}
+            </CardActions>
         </Card>
     );
 

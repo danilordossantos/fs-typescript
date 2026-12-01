@@ -7,20 +7,35 @@ interface Props {
     onSubmit: (entry: EntryWithoutId) => Promise<boolean>;
     diagnoses: Diagnosis[];
     onCancel: () => void;
+    // Pre-fills the form when editing an existing entry.
+    initialEntry?: Entry;
 }
 
-const AddEntryForm = ({ onSubmit, diagnoses, onCancel }: Props) => {
-    const [description, setDescription] = useState('');
-    const [date, setDate] = useState('');
-    const [specialist, setSpecialist] = useState('');
-    const [healthCheckRating, setHealthCheckRating] = useState<HealthCheckRating>(HealthCheckRating.Healthy);
-    const [type, setType] = useState<Entry['type']>('HealthCheck');
-    const [employerName, setEmployerName] = useState('');
-    const [dischargeDate, setDischargeDate] = useState('');
-    const [dischargeCriteria, setDischargeCriteria] = useState('');
-    const [sickLeaveStart, setSickLeaveStart] = useState('');
-    const [sickLeaveEnd, setSickLeaveEnd] = useState('');
-    const [selectedCodes, setSelectedCodes] = useState<Array<Diagnosis['code']>>([]);
+const AddEntryForm = ({ onSubmit, diagnoses, onCancel, initialEntry }: Props) => {
+    const isEditing = initialEntry !== undefined;
+    const [description, setDescription] = useState(initialEntry?.description ?? '');
+    const [date, setDate] = useState(initialEntry?.date ?? '');
+    const [specialist, setSpecialist] = useState(initialEntry?.specialist ?? '');
+    const [healthCheckRating, setHealthCheckRating] = useState<HealthCheckRating>(
+        initialEntry?.type === 'HealthCheck' ? initialEntry.healthCheckRating : HealthCheckRating.Healthy
+    );
+    const [type, setType] = useState<Entry['type']>(initialEntry?.type ?? 'HealthCheck');
+    const [employerName, setEmployerName] = useState(
+        initialEntry?.type === 'OccupationalHealthcare' ? initialEntry.employerName : ''
+    );
+    const [dischargeDate, setDischargeDate] = useState(
+        initialEntry?.type === 'Hospital' ? initialEntry.discharge.date : ''
+    );
+    const [dischargeCriteria, setDischargeCriteria] = useState(
+        initialEntry?.type === 'Hospital' ? initialEntry.discharge.criteria : ''
+    );
+    const [sickLeaveStart, setSickLeaveStart] = useState(
+        initialEntry?.type === 'OccupationalHealthcare' ? initialEntry.sickLeave?.startDate ?? '' : ''
+    );
+    const [sickLeaveEnd, setSickLeaveEnd] = useState(
+        initialEntry?.type === 'OccupationalHealthcare' ? initialEntry.sickLeave?.endDate ?? '' : ''
+    );
+    const [selectedCodes, setSelectedCodes] = useState<Array<Diagnosis['code']>>(initialEntry?.diagnosisCodes ?? []);
 
     const buildEntry = (): EntryWithoutId => {
         const base = {
@@ -64,7 +79,8 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel }: Props) => {
     const submit = async (event: React.SyntheticEvent) => {
         event.preventDefault();
         const ok = await onSubmit(buildEntry());
-        if (ok) {
+        // After an edit the parent closes the form, so only a new entry resets it.
+        if (ok && !isEditing) {
             setDescription('');
             setDate('');
             setSpecialist('');
@@ -81,7 +97,7 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel }: Props) => {
     return (
         <Box sx={{ maxWidth: 500 }}>
             <form onSubmit={(event) => void submit(event)}>
-                <Typography variant="h5" sx={{ mt: 3 }}>New Entry</Typography>
+                <Typography variant="h5" sx={{ mt: 3 }}>{isEditing ? 'Edit Entry' : 'New Entry'}</Typography>
                 <TextField
                     select
                     label="Type"
@@ -237,7 +253,7 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel }: Props) => {
                     </>
                 )}
                 <Button type="submit" variant="contained" sx={{ mt: 2 }}>
-                    Add
+                    {isEditing ? 'Save' : 'Add'}
                 </Button>
                 <Button type="button" variant="text" sx={{ mt: 2, ml: 2 }} onClick={onCancel}>
                     Cancel

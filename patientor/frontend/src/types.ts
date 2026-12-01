@@ -17,7 +17,7 @@ export interface Patient {
   gender: Gender;
   ssn: string;
   dateOfBirth: string;
-  entries: Entry[]
+  entries: EntryWithAuthor[]
 }
 
 export type NonSensitivePatient = Omit<Patient, 'ssn' | 'entries'>;
@@ -65,6 +65,39 @@ export type Entry =
 type UnionOmit<T, K extends string | number | symbol> = T extends unknown ? Omit<T, K> : never;
 
 export type EntryWithoutId = UnionOmit<Entry, 'id'>;
+
+// Public information about the user who created an entry.
+export interface EntryAuthor {
+  id: string;
+  username: string;
+}
+
+export type EntryWithAuthor = Entry & { createdBy: EntryAuthor | null };
+
+export type Role = 'user' | 'admin';
+
+// Returned by POST /api/login and kept in localStorage.
+export interface LoggedUser {
+  token: string;
+  id: string;
+  username: string;
+  role: Role;
+}
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+export interface SignUpValues {
+  username: string;
+  email: string;
+  password: string;
+}
+
+export type UsernameAvailability =
+  | { available: true }
+  | { available: false, reason: 'reserved' | 'taken' };
 
 // Every error response from the backend has this shape.
 export interface ErrorResponse {
