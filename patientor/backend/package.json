@@ -6,8 +6,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "tsc": "tsc",
-    "dev": "concurrently \"tsc --watch\" \"node --watch --experimental-transform-types src/index.ts\"",
-    "start": "tsc && node --experimental-transform-types src/index.ts",
+    "dev": "concurrently \"tsc --watch\" \"node --env-file=.env --watch --experimental-transform-types src/index.ts\"",
+    "start": "tsc && node --env-file=.env --experimental-transform-types src/index.ts",
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file=.env ./node_modules/drizzle-kit/bin.cjs migrate",
@@ -34,7 +34,6 @@
     "cors": "^2.8.6",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
-    "uuid": "^14.0.3",
     "zod": "^4.6.7"
   }
 }

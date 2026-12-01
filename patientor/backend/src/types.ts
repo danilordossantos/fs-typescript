@@ -25,9 +25,15 @@ export const NewPatientSchema = z.object({
 export type NewPatient = z.infer<typeof NewPatientSchema>;
 export interface Patient extends NewPatient {
     id: string;
-    entries: Entry[]
+    entries: EntryWithAuthor[]
 }
 export type NonSensitivePatient = Omit<Patient, 'ssn' | 'entries'>;
+
+// Shape of the static data used by the seed script (entries have no author).
+export interface SeedPatient extends NewPatient {
+    id: string;
+    entries: Entry[]
+}
 
 interface BaseEntry {
     id: string;
@@ -51,7 +57,7 @@ export const HealthCheckRating = {
     CriticalRisk: 3,
 } as const;
 
-type HealthCheckRating = typeof HealthCheckRating[keyof typeof HealthCheckRating];
+export type HealthCheckRating = typeof HealthCheckRating[keyof typeof HealthCheckRating];
 
 interface HealthCheckEntry extends BaseEntry {
     type: "HealthCheck";
@@ -112,3 +118,11 @@ export const NewEntrySchema = z.discriminatedUnion('type', [
 type UnionOmit<T, K extends string | number | symbol> = T extends unknown ? Omit<T, K> : never;
 
 export type EntryWithoutId = UnionOmit<Entry, 'id'>;
+
+// Public information about the user who created an entry (never the email).
+export interface EntryAuthor {
+    id: string;
+    username: string;
+}
+
+export type EntryWithAuthor = Entry & { createdBy: EntryAuthor | null };

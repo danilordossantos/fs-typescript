@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Box, Table, Button, TableHead, Typography, TableCell, TableRow, TableBody } from '@mui/material';
-import axios from 'axios';
 
 import { PatientFormValues, NonSensitivePatient } from "../../types";
 import AddPatientModal from "../AddPatientModal";
@@ -9,6 +8,7 @@ import HealthRatingBar from "../HealthRatingBar";
 
 import patientService from "../../services/patients";
 import { Link } from "react-router-dom";
+import { getErrorMessage } from "../../utils";
 
 interface Props {
   patients: NonSensitivePatient[]
@@ -33,18 +33,7 @@ const PatientListPage = ({ patients, setPatients }: Props) => {
       setPatients(patients.concat(patient));
       setModalOpen(false);
     } catch (e: unknown) {
-      if (axios.isAxiosError(e)) {
-        if (e?.response?.data && typeof e?.response?.data === "string") {
-          const message = e.response.data.replace('Something went wrong. Error: ', '');
-          console.error(message);
-          setError(message);
-        } else {
-          setError("Unrecognized axios error");
-        }
-      } else {
-        console.error("Unknown error", e);
-        setError("Unknown error");
-      }
+      setError(getErrorMessage(e));
     }
   };
 

@@ -4,8 +4,8 @@ import type { Diagnosis } from '../types.ts';
 
 const router = express.Router();
 
-router.get('/', (_req, res: Response<Diagnosis[]>) => {
-    const data = diagnosisService.getDiagnoses();
+router.get('/', async (_req, res: Response<Diagnosis[]>) => {
+    const data = await diagnosisService.getDiagnoses();
     res.send(data);
 });
 

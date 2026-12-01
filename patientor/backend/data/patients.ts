@@ -1,6 +1,6 @@
-import type { Patient } from "../src/types.ts";
+import type { SeedPatient } from "../src/types.ts";
 
-const data: Patient[] = [
+const data: SeedPatient[] = [
     {
         id: 'd2773336-f723-11e9-8f0b-362b9e155667',
         name: 'John McClane',
@@ -74,7 +74,7 @@ const data: Patient[] = [
                 healthCheckRating: 0,
             },
             {
-                id: 'fcd59fa6-c4b4-4fec-ac4d-df4fe1f85f62',
+                id: '4bcb9f0d-bc17-4bce-9ae4-82ace7bef37a',
                 date: '2019-09-10',
                 specialist: 'MD House',
                 type: 'OccupationalHealthcare',

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
     check,
     date,
@@ -91,3 +91,24 @@ export const entryDiagnoses = pgTable('entry_diagnoses', {
 }, (table) => [
     primaryKey({ columns: [table.entryId, table.diagnosisCode] }),
 ]);
+
+// Relations are only used by Drizzle's relational query API (db.query.*);
+// they do not change the database schema.
+export const patientsRelations = relations(patients, ({ many }) => ({
+    entries: many(entries),
+}));
+
+export const usersRelations = relations(users, ({ many }) => ({
+    entries: many(entries),
+}));
+
+export const entriesRelations = relations(entries, ({ one, many }) => ({
+    patient: one(patients, { fields: [entries.patientId], references: [patients.id] }),
+    author: one(users, { fields: [entries.createdBy], references: [users.id] }),
+    entryDiagnoses: many(entryDiagnoses),
+}));
+
+export const entryDiagnosesRelations = relations(entryDiagnoses, ({ one }) => ({
+    entry: one(entries, { fields: [entryDiagnoses.entryId], references: [entries.id] }),
+    diagnosis: one(diagnoses, { fields: [entryDiagnoses.diagnosisCode], references: [diagnoses.code] }),
+}));

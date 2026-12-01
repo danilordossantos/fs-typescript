@@ -66,11 +66,7 @@ type UnionOmit<T, K extends string | number | symbol> = T extends unknown ? Omit
 
 export type EntryWithoutId = UnionOmit<Entry, 'id'>;
 
-export interface ValidationIssue {
-  message: string;
-  path: string[];
-}
-
-export interface ValidationErrorResponse {
-  error: ValidationIssue[];
+// Every error response from the backend has this shape.
+export interface ErrorResponse {
+  error: string;
 }

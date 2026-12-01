@@ -1,13 +1,12 @@
 import { useParams } from "react-router-dom";
 import patientService from '../../services/patients';
-import { Diagnosis, EntryWithoutId, Gender, Patient, ValidationErrorResponse } from "../../types";
+import { Diagnosis, EntryWithoutId, Gender, Patient } from "../../types";
 import { useEffect, useState } from "react";
 import MaleIcon from '@mui/icons-material/Male';
 import FemaleIcon from '@mui/icons-material/Female';
 import TransgenderIcon from '@mui/icons-material/Transgender';
-import { assertNever } from "../../utils";
+import { assertNever, getErrorMessage } from "../../utils";
 import EntryDetails from "../EntryDetails";
-import axios from "axios";
 import AddEntryForm from "../AddEntryForm";
 import { Alert, Button, Typography } from "@mui/material";
 
@@ -55,15 +54,7 @@ const PatientPage = ({ diagnoses }: Props) => {
             setErrorMessage('');
             return true;
         } catch (error: unknown) {
-            if (axios.isAxiosError<ValidationErrorResponse>(error)) {
-                const data = error.response?.data;
-                if (data) {
-                    const message = data.error.map(item => `${item.path.join('.')}: ${item.message}`).join(', ');
-                    setErrorMessage(message);
-                } else {
-                    setErrorMessage('Something went wrong');
-                }
-            }
+            setErrorMessage(getErrorMessage(error));
             return false;
         }
     };

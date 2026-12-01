@@ -1,38 +1,48 @@
 import express, { type Request, type Response } from 'express';
 import patientService from '../services/patientService.ts';
-import { type Entry, type EntryWithoutId, type NewPatient, type NonSensitivePatient, type Patient } from '../types.ts';
-import { newPatientParser, errorMiddleware, newEntryParser } from '../middleware.ts';
+import { type NewPatient, type NonSensitivePatient, type Patient } from '../types.ts';
+import { newPatientParser, idParamValidator } from '../middleware.ts';
+import entriesRouter from './entries.ts';
+import { HttpError } from '../errors.ts';
 
 const router = express.Router();
 
-router.get('/', (_req, res: Response<NonSensitivePatient[]>) => {
-    const data = patientService.getNonSensitivePatients();
+router.param('id', idParamValidator);
+
+router.get('/', async (_req, res: Response<NonSensitivePatient[]>) => {
+    const data = await patientService.getNonSensitivePatients();
     res.send(data);
 });
 
-router.get('/:id', (req, res: Response<Patient>) => {
-    const patient = patientService.getPatient(req.params.id);
-    if (patient) {
-        res.send(patient);
-    } else {
-        res.sendStatus(404);
+router.get('/:id', async (req: Request<{ id: string }>, res: Response<Patient>) => {
+    const patient = await patientService.getPatient(req.params.id);
+    if (!patient) {
+        throw new HttpError(404, 'patient not found');
     }
+    res.send(patient);
 });
 
-router.post('/', newPatientParser, (req: Request<unknown, unknown, NewPatient>, res: Response<Patient>) => {
-    const addedPatient = patientService.addPatient(req.body);
-    res.json(addedPatient);
+router.post('/', newPatientParser, async (req: Request<unknown, unknown, NewPatient>, res: Response<Patient>) => {
+    const addedPatient = await patientService.addPatient(req.body);
+    res.status(201).json(addedPatient);
 });
 
-router.post('/:id/entries', newEntryParser, (req: Request<{ id: string }, unknown, EntryWithoutId>, res: Response<Entry>) => {
-    const addedEntry = patientService.addEntry(req.params.id, req.body);
-    if (!addedEntry) {
-        res.sendStatus(404);
-    } else {
-        res.status(201).json(addedEntry);
+router.put('/:id', newPatientParser, async (req: Request<{ id: string }, unknown, NewPatient>, res: Response<Patient>) => {
+    const updatedPatient = await patientService.updatePatient(req.params.id, req.body);
+    if (!updatedPatient) {
+        throw new HttpError(404, 'patient not found');
     }
+    res.json(updatedPatient);
 });
 
-router.use(errorMiddleware);
+router.delete('/:id', async (req: Request<{ id: string }>, res: Response) => {
+    const deleted = await patientService.deletePatient(req.params.id);
+    if (!deleted) {
+        throw new HttpError(404, 'patient not found');
+    }
+    res.status(204).end();
+});
+
+router.use('/:id/entries', entriesRouter);
 
 export default router;
