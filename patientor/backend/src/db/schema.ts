@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+    boolean,
     check,
     date,
     index,
@@ -15,6 +16,8 @@ import {
 
 export const genderEnum = pgEnum('gender', ['female', 'male', 'other']);
 
+export const userRoleEnum = pgEnum('user_role', ['user', 'admin']);
+
 export const entryTypeEnum = pgEnum('entry_type', ['HealthCheck', 'OccupationalHealthcare', 'Hospital']);
 
 export const users = pgTable('users', {
@@ -23,6 +26,8 @@ export const users = pgTable('users', {
     username: text('username').notNull(),
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
+    role: userRoleEnum('role').notNull().default('user'),
+    disabled: boolean('disabled').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${table.username})`),
@@ -54,8 +59,9 @@ export const entries = pgTable('entries', {
     description: text('description').notNull(),
     date: date('date', { mode: 'string' }).notNull(),
     specialist: text('specialist').notNull(),
-    // Nullable because seeded entries have no author.
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    // Nullable because seeded entries have no author. RESTRICT: a user with
+    // entries cannot be deleted (the account should be disabled instead).
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'restrict' }),
     // HealthCheck
     healthCheckRating: integer('health_check_rating'),
     // OccupationalHealthcare

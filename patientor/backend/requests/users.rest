@@ -1,0 +1,94 @@
+### Username availability (public)
+GET http://localhost:3001/api/users/availability?username=new_user
+
+### Reserved username -> { "available": false, "reason": "reserved" }
+GET http://localhost:3001/api/users/availability?username=Admin
+
+### Sign-up (public, always role "user")
+# @name signUp
+POST http://localhost:3001/api/users
+Content-Type: application/json
+
+{
+    "username": "demo_user",
+    "email": "demo@example.com",
+    "password": "demo-password-123"
+}
+
+### Reserved username -> 400
+POST http://localhost:3001/api/users
+Content-Type: application/json
+
+{
+    "username": "ADMIN",
+    "email": "someone@example.com",
+    "password": "a-long-password"
+}
+
+### Login
+# @name login
+POST http://localhost:3001/api/login
+Content-Type: application/json
+
+{
+    "email": "demo@example.com",
+    "password": "demo-password-123"
+}
+
+### Without a token -> 401
+GET http://localhost:3001/api/patients
+
+### With the token
+GET http://localhost:3001/api/patients
+Authorization: Bearer {{login.response.body.token}}
+
+### Regular user deleting a patient -> 403
+DELETE http://localhost:3001/api/patients/d2773336-f723-11e9-8f0b-362b9e155667
+Authorization: Bearer {{login.response.body.token}}
+
+### ---------- Admin (log in with the account promoted by make-admin) ----------
+# @name adminLogin
+POST http://localhost:3001/api/login
+Content-Type: application/json
+
+{
+    "email": "replace-with-admin@example.com",
+    "password": "replace-with-admin-password"
+}
+
+### List users
+GET http://localhost:3001/api/users
+Authorization: Bearer {{adminLogin.response.body.token}}
+
+### Disable a user
+PATCH http://localhost:3001/api/users/{{signUp.response.body.id}}
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{
+    "disabled": true
+}
+
+### Delete a user (409 if the user has created entries)
+DELETE http://localhost:3001/api/users/{{signUp.response.body.id}}
+Authorization: Bearer {{adminLogin.response.body.token}}
+
+### Create a diagnosis
+POST http://localhost:3001/api/diagnoses
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{
+    "code": "R51",
+    "name": "Headache",
+    "latin": "Cephalalgia"
+}
+
+### Edit a diagnosis
+PUT http://localhost:3001/api/diagnoses/R51
+Authorization: Bearer {{adminLogin.response.body.token}}
+Content-Type: application/json
+
+{
+    "name": "Headache, unspecified"
+}

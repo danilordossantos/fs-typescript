@@ -1,7 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import entryService from '../services/entryService.ts';
 import type { EntryWithAuthor, EntryWithoutId } from '../types.ts';
-import { newEntryParser, idParamValidator } from '../middleware.ts';
+import { newEntryParser, idParamValidator, getAuthUser, requireAdmin } from '../middleware.ts';
 import { HttpError } from '../errors.ts';
 
 // Mounted at /api/patients/:id/entries; mergeParams exposes the patient :id.
@@ -22,8 +22,8 @@ router.get('/', async (req: Request<PatientParams>, res: Response<EntryWithAutho
 });
 
 router.post('/', newEntryParser, async (req: Request<PatientParams, unknown, EntryWithoutId>, res: Response<EntryWithAuthor>) => {
-    // The author is filled in from the logged-in user once authentication is added.
-    const addedEntry = await entryService.addEntry(req.params.id, req.body, null);
+    const author = getAuthUser(req);
+    const addedEntry = await entryService.addEntry(req.params.id, req.body, author.id);
     if (!addedEntry) {
         throw new HttpError(404, 'patient not found');
     }
@@ -38,7 +38,7 @@ router.put('/:entryId', newEntryParser, async (req: Request<EntryParams, unknown
     res.json(updatedEntry);
 });
 
-router.delete('/:entryId', async (req: Request<EntryParams>, res: Response) => {
+router.delete('/:entryId', requireAdmin, async (req: Request<EntryParams>, res: Response) => {
     const deleted = await entryService.deleteEntry(req.params.id, req.params.entryId);
     if (!deleted) {
         throw new HttpError(404, 'entry not found');
