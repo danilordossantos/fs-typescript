@@ -1,73 +1,42 @@
-import axios from "axios";
-import { EntryWithAuthor, EntryWithoutId, NonSensitivePatient, Patient, PatientFormValues } from "../types";
-import { authConfig } from "./token";
-
-import { apiBaseUrl } from "../constants";
+import { EntryWithAuthor, EntryWithoutId, Patient, PatientFormValues, PatientListItem } from "../types";
+import apiClient from "./apiClient";
 
 const getAll = async () => {
-  const { data } = await axios.get<NonSensitivePatient[]>(
-    `${apiBaseUrl}/patients`,
-    authConfig()
-  );
-
+  const { data } = await apiClient.get<PatientListItem[]>('/patients');
   return data;
 };
 
 const getPatient = async (id: string) => {
-  const { data } = await axios.get<Patient>(
-    `${apiBaseUrl}/patients/${id}`,
-    authConfig()
-  );
-
+  const { data } = await apiClient.get<Patient>(`/patients/${id}`);
   return data;
 };
 
 const create = async (object: PatientFormValues) => {
-  const { data } = await axios.post<Patient>(
-    `${apiBaseUrl}/patients`,
-    object,
-    authConfig()
-  );
-
+  const { data } = await apiClient.post<Patient>('/patients', object);
   return data;
 };
 
 const update = async (id: string, object: PatientFormValues) => {
-  const { data } = await axios.put<Patient>(
-    `${apiBaseUrl}/patients/${id}`,
-    object,
-    authConfig()
-  );
-
+  const { data } = await apiClient.put<Patient>(`/patients/${id}`, object);
   return data;
 };
 
 const remove = async (id: string) => {
-  await axios.delete(`${apiBaseUrl}/patients/${id}`, authConfig());
+  await apiClient.delete(`/patients/${id}`);
 };
 
 const addEntry = async (id: string, entry: EntryWithoutId) => {
-  const { data } = await axios.post<EntryWithAuthor>(
-    `${apiBaseUrl}/patients/${id}/entries`,
-    entry,
-    authConfig()
-  );
-
+  const { data } = await apiClient.post<EntryWithAuthor>(`/patients/${id}/entries`, entry);
   return data;
 };
 
 const updateEntry = async (id: string, entryId: string, entry: EntryWithoutId) => {
-  const { data } = await axios.put<EntryWithAuthor>(
-    `${apiBaseUrl}/patients/${id}/entries/${entryId}`,
-    entry,
-    authConfig()
-  );
-
+  const { data } = await apiClient.put<EntryWithAuthor>(`/patients/${id}/entries/${entryId}`, entry);
   return data;
 };
 
 const removeEntry = async (id: string, entryId: string) => {
-  await axios.delete(`${apiBaseUrl}/patients/${id}/entries/${entryId}`, authConfig());
+  await apiClient.delete(`/patients/${id}/entries/${entryId}`);
 };
 
 export default {

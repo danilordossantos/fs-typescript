@@ -8,9 +8,11 @@ import { getErrorMessage } from "../../utils";
 
 interface Props {
   onLogin: (user: LoggedUser) => void;
+  // Why the user was sent back here, e.g. an expired session.
+  notice?: string;
 }
 
-const LoginPage = ({ onLogin }: Props) => {
+const LoginPage = ({ onLogin, notice }: Props) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
@@ -33,6 +35,7 @@ const LoginPage = ({ onLogin }: Props) => {
       <Typography variant="h5" gutterBottom>
         Log in
       </Typography>
+      {notice && !error && <Alert severity="info" sx={{ mb: 1 }}>{notice}</Alert>}
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       <Box component="form" onSubmit={(event) => void handleLogin(event)}>
         <TextField

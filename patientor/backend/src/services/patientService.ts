@@ -1,10 +1,27 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { patients } from '../db/schema.ts';
+import { entries, patients } from '../db/schema.ts';
 import entryService from './entryService.ts';
-import type { Patient, NonSensitivePatient, NewPatient } from '../types.ts';
+import type { HealthCheckRating, Patient, PatientListItem, NewPatient } from '../types.ts';
 
-const getNonSensitivePatients = async (): Promise<NonSensitivePatient[]> => {
+// Renders "table"."column". Drizzle drops the table name from columns in a
+// single-table query, which inside the correlated subquery below would turn
+// patients.id into entries.id.
+const qualified = (table: typeof entries | typeof patients, column: { name: string }) =>
+    sql`${table}.${sql.identifier(column.name)}`;
+
+// Rating of the patient's most recent HealthCheck entry. Entries only store a
+// date, so on a tie the worst (highest) rating wins: the list errs on the side of caution.
+const latestHealthCheckRating = sql<HealthCheckRating | null>`(
+    select ${qualified(entries, entries.healthCheckRating)}
+    from ${entries}
+    where ${qualified(entries, entries.patientId)} = ${qualified(patients, patients.id)}
+        and ${qualified(entries, entries.type)} = 'HealthCheck'
+    order by ${qualified(entries, entries.date)} desc, ${qualified(entries, entries.healthCheckRating)} desc
+    limit 1
+)`;
+
+const getNonSensitivePatients = async (): Promise<PatientListItem[]> => {
     return db
         .select({
             id: patients.id,
@@ -12,6 +29,7 @@ const getNonSensitivePatients = async (): Promise<NonSensitivePatient[]> => {
             dateOfBirth: patients.dateOfBirth,
             gender: patients.gender,
             occupation: patients.occupation,
+            latestHealthCheckRating,
         })
         .from(patients)
         .orderBy(asc(patients.name));

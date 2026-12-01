@@ -1,18 +1,24 @@
 import React, { useState } from "react";
-import { Diagnosis, Entry, EntryWithoutId, HealthCheckRating } from "../types";
-import { assertNever } from "../utils";
-import { Box, Button, FormControl, InputLabel, MenuItem, Select, TextField, Typography } from '@mui/material';
+import { Diagnosis, Entry, EntryWithAuthor, EntryWithoutId, HealthCheckRating } from "../types";
+import { assertNever, getErrorMessage } from "../utils";
+import patientService from "../services/patients";
+import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Select, TextField, Typography } from '@mui/material';
 
 interface Props {
-    onSubmit: (entry: EntryWithoutId) => Promise<boolean>;
+    patientId: string;
     diagnoses: Diagnosis[];
+    // Called with the saved entry (new or updated) returned by the backend.
+    onSuccess: (entry: EntryWithAuthor) => void;
     onCancel: () => void;
-    // Pre-fills the form when editing an existing entry.
+    // Pre-fills the form and switches it to edit mode.
     initialEntry?: Entry;
 }
 
-const AddEntryForm = ({ onSubmit, diagnoses, onCancel, initialEntry }: Props) => {
+// Creates or edits an entry of one patient; owns its fields, the request and its error.
+const AddEntryForm = ({ patientId, diagnoses, onSuccess, onCancel, initialEntry }: Props) => {
     const isEditing = initialEntry !== undefined;
+    const [error, setError] = useState<string>();
+    const [submitting, setSubmitting] = useState(false);
     const [description, setDescription] = useState(initialEntry?.description ?? '');
     const [date, setDate] = useState(initialEntry?.date ?? '');
     const [specialist, setSpecialist] = useState(initialEntry?.specialist ?? '');
@@ -78,9 +84,23 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel, initialEntry }: Props) =>
 
     const submit = async (event: React.SyntheticEvent) => {
         event.preventDefault();
-        const ok = await onSubmit(buildEntry());
+        setSubmitting(true);
+        let saved: EntryWithAuthor;
+        try {
+            const entry: EntryWithoutId = buildEntry();
+            saved = initialEntry
+                ? await patientService.updateEntry(patientId, initialEntry.id, entry)
+                : await patientService.addEntry(patientId, entry);
+        } catch (e: unknown) {
+            setError(getErrorMessage(e));
+            setSubmitting(false);
+            return;
+        }
+        setError(undefined);
+        setSubmitting(false);
+        onSuccess(saved);
         // After an edit the parent closes the form, so only a new entry resets it.
-        if (ok && !isEditing) {
+        if (!isEditing) {
             setDescription('');
             setDate('');
             setSpecialist('');
@@ -98,6 +118,7 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel, initialEntry }: Props) =>
         <Box sx={{ maxWidth: 500 }}>
             <form onSubmit={(event) => void submit(event)}>
                 <Typography variant="h5" sx={{ mt: 3 }}>{isEditing ? 'Edit Entry' : 'New Entry'}</Typography>
+                {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
                 <TextField
                     select
                     label="Type"
@@ -252,7 +273,7 @@ const AddEntryForm = ({ onSubmit, diagnoses, onCancel, initialEntry }: Props) =>
                         </Box>
                     </>
                 )}
-                <Button type="submit" variant="contained" sx={{ mt: 2 }}>
+                <Button type="submit" variant="contained" sx={{ mt: 2 }} disabled={submitting}>
                     {isEditing ? 'Save' : 'Add'}
                 </Button>
                 <Button type="button" variant="text" sx={{ mt: 2, ml: 2 }} onClick={onCancel}>

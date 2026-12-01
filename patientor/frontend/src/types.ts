@@ -22,6 +22,12 @@ export interface Patient {
 
 export type NonSensitivePatient = Omit<Patient, 'ssn' | 'entries'>;
 
+// Row of the patient list (GET /api/patients): the rating comes from the
+// patient's latest HealthCheck entry and is null when there is none.
+export type PatientListItem = NonSensitivePatient & {
+  latestHealthCheckRating: HealthCheckRating | null;
+};
+
 export type PatientFormValues = Omit<Patient, "id" | "entries">;
 
 interface BaseEntry {
@@ -102,4 +108,28 @@ export type UsernameAvailability =
 // Every error response from the backend has this shape.
 export interface ErrorResponse {
   error: string;
+}
+
+// State of a request whose data is shown on a page.
+export type LoadStatus =
+  | { state: 'loading' }
+  | { state: 'loaded' }
+  | { state: 'error', message: string };
+
+// Returned by sign-up / admin user creation.
+export interface CreatedUser {
+  id: string;
+  username: string;
+  role: Role;
+  createdAt: string;
+}
+
+// A row of the admin user list (GET /api/users).
+export interface UserListItem {
+  id: string;
+  username: string;
+  email: string;
+  role: Role;
+  disabled: boolean;
+  createdAt: string;
 }

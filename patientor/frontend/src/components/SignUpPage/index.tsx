@@ -6,14 +6,12 @@ import loginService from "../../services/login";
 import userService from "../../services/users";
 import { LoggedUser } from "../../types";
 import { getErrorMessage } from "../../utils";
+import { MIN_PASSWORD_LENGTH, USERNAME_PATTERN, USERNAME_RULES } from "../../constants";
 
 interface Props {
   onLogin: (user: LoggedUser) => void;
 }
 
-// Same rule as the backend's UsernameSchema.
-const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
-const MIN_PASSWORD_LENGTH = 8;
 
 const SignUpPage = ({ onLogin }: Props) => {
   const [username, setUsername] = useState('');
@@ -102,7 +100,7 @@ const SignUpPage = ({ onLogin }: Props) => {
           error={usernameError !== undefined}
           color={usernameAvailable ? 'success' : 'primary'}
           helperText={usernameError
-            ?? (usernameAvailable ? 'Username available' : 'Letters, numbers and underscores (3-20 characters)')}
+            ?? (usernameAvailable ? 'Username available' : USERNAME_RULES)}
           slotProps={{
             formHelperText: { sx: usernameAvailable ? { color: 'success.main' } : undefined },
           }}

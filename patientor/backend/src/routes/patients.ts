@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import patientService from '../services/patientService.ts';
-import { type NewPatient, type NonSensitivePatient, type Patient } from '../types.ts';
+import { type NewPatient, type PatientListItem, type Patient } from '../types.ts';
 import { newPatientParser, idParamValidator, requireAdmin } from '../middleware.ts';
 import entriesRouter from './entries.ts';
 import { HttpError } from '../errors.ts';
@@ -10,7 +10,7 @@ const router = express.Router();
 
 router.param('id', idParamValidator);
 
-router.get('/', async (_req, res: Response<NonSensitivePatient[]>) => {
+router.get('/', async (_req, res: Response<PatientListItem[]>) => {
     const data = await patientService.getNonSensitivePatients();
     res.send(data);
 });

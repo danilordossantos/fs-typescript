@@ -29,6 +29,12 @@ export interface Patient extends NewPatient {
 }
 export type NonSensitivePatient = Omit<Patient, 'ssn' | 'entries'>;
 
+// Row of the patient list: no sensitive data, plus the rating of the patient's
+// latest HealthCheck entry (null when there is none).
+export type PatientListItem = NonSensitivePatient & {
+    latestHealthCheckRating: HealthCheckRating | null;
+};
+
 // Shape of the static data used by the seed script (entries have no author).
 export interface SeedPatient extends NewPatient {
     id: string;

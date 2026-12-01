@@ -5,12 +5,16 @@ interface Props {
   title: string;
   message: string;
   confirmLabel?: string;
+  // 'error' for destructive actions, 'primary' for reversible ones (e.g. enabling a user).
+  confirmColor?: 'error' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-// Asks the user to confirm a destructive action such as a delete.
-const ConfirmDialog = ({ open, title, message, confirmLabel = 'Delete', onConfirm, onCancel }: Props) => (
+// Asks the user to confirm an action such as a delete.
+const ConfirmDialog = ({
+  open, title, message, confirmLabel = 'Delete', confirmColor = 'error', onConfirm, onCancel
+}: Props) => (
   <Dialog open={open} onClose={onCancel}>
     <DialogTitle>{title}</DialogTitle>
     <DialogContent>
@@ -18,7 +22,7 @@ const ConfirmDialog = ({ open, title, message, confirmLabel = 'Delete', onConfir
     </DialogContent>
     <DialogActions>
       <Button onClick={onCancel}>Cancel</Button>
-      <Button onClick={onConfirm} color="error" variant="contained">
+      <Button onClick={onConfirm} color={confirmColor} variant="contained">
         {confirmLabel}
       </Button>
     </DialogActions>

@@ -1,9 +1,8 @@
-import axios from 'axios';
 import { LoggedUser, LoginCredentials } from '../types';
-import { apiBaseUrl } from '../constants';
+import apiClient from './apiClient';
 
 const login = async (credentials: LoginCredentials) => {
-  const { data } = await axios.post<LoggedUser>(`${apiBaseUrl}/login`, credentials);
+  const { data } = await apiClient.post<LoggedUser>('/login', credentials);
   return data;
 };
 

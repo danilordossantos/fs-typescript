@@ -1,18 +1,31 @@
-import axios from 'axios';
-import { SignUpValues, UsernameAvailability } from '../types';
-import { apiBaseUrl } from '../constants';
+import { CreatedUser, SignUpValues, UserListItem, UsernameAvailability } from '../types';
+import apiClient from './apiClient';
 
+// Public sign-up; admins use the same endpoint to create users (always role "user").
 const signUp = async (values: SignUpValues) => {
-  const { data } = await axios.post<{ id: string, username: string }>(`${apiBaseUrl}/users`, values);
+  const { data } = await apiClient.post<CreatedUser>('/users', values);
   return data;
 };
 
 const checkAvailability = async (username: string) => {
-  const { data } = await axios.get<UsernameAvailability>(
-    `${apiBaseUrl}/users/availability`,
-    { params: { username } }
-  );
+  const { data } = await apiClient.get<UsernameAvailability>('/users/availability', { params: { username } });
   return data;
 };
 
-export default { signUp, checkAvailability };
+// ---------- Admin only ----------
+
+const getAll = async () => {
+  const { data } = await apiClient.get<UserListItem[]>('/users');
+  return data;
+};
+
+const setDisabled = async (id: string, disabled: boolean) => {
+  const { data } = await apiClient.patch<UserListItem>(`/users/${id}`, { disabled });
+  return data;
+};
+
+const remove = async (id: string) => {
+  await apiClient.delete(`/users/${id}`);
+};
+
+export default { signUp, checkAvailability, getAll, setDisabled, remove };
