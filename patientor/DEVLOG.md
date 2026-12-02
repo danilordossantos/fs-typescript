@@ -1,0 +1,235 @@
+# Patientor – Development Log
+
+Running log of the work done with Claude Code, stage by stage (see `STAGES.md`), and of every problem found along the way (what broke, why, and how it was fixed).
+
+Notes:
+- The repository root (`fs-typescript`) is outside the ai-jail sandbox, so Claude Code does not commit. At the end of each stage it proposes a Conventional Commit message, and the developer reviews and commits by hand. The hashes and messages below are taken from `git log`.
+- Claude Code never connects to the database. Migrations, seeding and anything that needs Neon are run by the developer outside the sandbox.
+
+## Stages
+
+### Stage 0 – Plan
+Read the project and proposed the tables, routes and screens. No files changed.
+
+Decisions taken here:
+- Patients are shared. Any logged-in user can see and edit every patient, and patients have no `createdBy`.
+- Entries record their author.
+- Sign-up asks for username, email and password. Login uses email and password.
+
+**Commit:** none for this stage. Two housekeeping commits made by the developer come before Stage 1:
+```
+e210de7 chore: ignore backend .env file
+7acd8e6 chore: ignore backend dist folder
+```
+
+### Stage 1 – Database
+- Added Drizzle (`drizzle-orm/neon-http` with `@neondatabase/serverless`) and `drizzle.config.ts`.
+- Schema:
+  - `users`: case-insensitive unique username and email, plus a CHECK for the username rules.
+  - `patients` and `diagnoses`.
+  - `entries`: a single table for the three entry types, with per-type CHECK constraints and a nullable `created_by`.
+  - `entry_diagnoses`: the join table between entries and diagnoses.
+- Added an idempotent seed script with the existing patients and diagnoses data.
+- Generated the first migration (`0000_lean_havok.sql`).
+- Added the `db:generate`, `db:migrate` and `db:seed` scripts and `.env.example`.
+
+**Commit:**
+```
+6b9abe7 feat(backend): add Drizzle schema, Neon client, seed script and initial migration
+```
+
+### Stage 2 – CRUD
+- Patient services and routes now use the database.
+- Added patient CRUD and nested entry CRUD (`/api/patients/:id/entries`), plus `GET /api/diagnoses`.
+- Entries are returned with their diagnosis codes and author (only `id` and `username`).
+- Validation with Zod:
+  - malformed ids return 400;
+  - unknown diagnosis codes return 400;
+  - missing resources return 404.
+- Every error response is JSON (`{ error: string }`), produced by an app-level error handler.
+- Fixed the seed data (duplicated entry id).
+- `dev` and `start` load `.env` with `node --env-file`.
+- Removed the `uuid` dependency.
+
+**Commit:**
+```
+d2045f9 feat(backend): persist patients, entries and diagnoses with Drizzle
+```
+
+### Stage 3 – Authentication
+- Sign-up (`POST /api/users`):
+  - bcrypt-hashed passwords;
+  - case-insensitive unique username and email;
+  - reserved usernames are rejected.
+- `GET /api/users/availability` returns `{ available, reason }`.
+- `POST /api/login` returns a JWT that expires after 1 hour.
+- `tokenExtractor` and `userExtractor` protect every patient, entry and diagnosis route. Entries record their author.
+- Roles (`user` and `admin`) and a `disabled` flag, added by migration `0001_robust_riptide.sql`.
+- Admin-only actions:
+  - list, disable, enable and delete users;
+  - delete patients and entries;
+  - create and edit diagnoses.
+- The `created_by` FK changed to `ON DELETE RESTRICT`.
+- Added a `make-admin` script and `requests/users.rest`.
+
+**Commit:**
+```
+1a42b67 feat(backend): add JWT authentication, roles and admin permissions
+```
+
+### Stage 4 – Frontend authentication and CRUD
+- Login and sign-up pages built with Material UI. Sign-up shows whether the username is available.
+- The logged-in user is stored in localStorage, and the JWT is sent in the `Authorization` header.
+- Protected routes redirect to `/login`. Added a logout button.
+- Create and edit for patients and entries. Delete is admin-only.
+- Entries show "Created by".
+- Added a reusable `ConfirmDialog`.
+
+**Commits:**
+```
+182ea68 feat(frontend): add authentication and patient/entry CRUD
+5e7ab0a fix(frontend): show "Username available" on sign-up when the username is free
+```
+
+### Stage 5 – Patient page fix
+- An unknown or malformed patient id shows "Patient not found" with a link back to the list. Other errors show an error state.
+- Added a shared axios client (`apiClient.ts`) whose interceptors are registered when the module loads. Any 401 from an authenticated request logs the user out and redirects to `/login` with a session message.
+- Loading and error states, with "Try again", replace the empty lists that appeared when a request failed.
+
+**Commit:** `dc7fb1b`, together with Stage 6 (see problem 34).
+
+### Stage 6 – UI improvements
+- Gender and entry-type icons from `@mui/icons-material`. Both icons have accessible labels.
+- `AddEntryForm` now saves its own data. It receives `patientId`, `diagnoses`, `onSuccess`, `onCancel` and `initialEntry` as props, and `PatientPage` only fetches and displays data.
+- Admin-only `/admin/users` page:
+  - user list with disable/enable and delete actions, each with confirmation;
+  - delete shows the 409 message when the user has entries;
+  - a create-user dialog;
+  - an "Admin" link in the header, visible only to admins.
+- "The server is unavailable. Try again in a moment." replaces the raw "Network Error" text.
+- Seeded entries show "Imported (sample data)".
+- `GET /api/patients` returns `latestHealthCheckRating`, which the list now displays.
+
+**Commit (Stages 5 and 6 together):**
+```
+dc7fb1b feat: handle sessions and errors, add admin users page and health ratings
+```
+
+### Next
+An extra stage that the developer will define, then Stage 7 (README).
+
+## Problem log
+
+### Stage 1
+
+1. **esbuild install script blocked.** During `npm install -D drizzle-kit`, npm blocked the `esbuild` postinstall script.
+   - **Cause:** npm's policy of blocking install scripts.
+   - **Fix:** none was needed. The binary ships with the package, and `drizzle-kit generate` worked.
+2. **Loading `.env` without reading it.** The sandbox rules forbid reading `backend/.env`, but `drizzle-kit migrate` needs `DATABASE_URL`.
+   - **Fix:** `drizzle.config.ts` does not load `.env`. The `db:migrate`, `db:seed`, `dev` and `start` scripts pass it with `node --env-file=.env`. `generate` does not need it.
+3. **Testing the seed without a database.** The seed could not be run against Neon from the sandbox.
+   - **Fix:** ran it without `DATABASE_URL`. Every import loaded up to the variable check, which stopped with the expected message. This confirmed that the `.ts` imports resolve in Node.
+4. **drizzle-kit used Neon's websocket driver.** `drizzle-kit migrate` detected `@neondatabase/serverless` and used its websocket driver instead of `pg`.
+   - **Fix:** none was needed. It worked with no extra configuration, and the app still uses `neon-http`.
+5. **The seed silently skipped an entry (fixed in Stage 2).** Neon had 5 entries, not 6.
+   - **Cause:** two different entries in the course data share the same id (`fcd59fa6-…`), so `onConflictDoNothing` dropped the second one. The seed log printed the array sizes instead of the rows actually inserted.
+   - **Fix:** gave the duplicated entry a new UUID. The seed now reports inserted and already-present rows using `.returning()`.
+   - **Also:** the "17 diagnoses" count from Stage 0 was a counting error (`grep "code"` matched extra lines). The correct number is 15.
+
+### Stage 2
+
+6. **Malformed ids would cause a 500.** Postgres rejects an invalid uuid with an error.
+   - **Fix:** `router.param` validates the id with `z.guid()` and returns 400 `malformatted id`.
+7. **`pkill -f` killed the shell during the smoke test.**
+   - **Cause:** the shell's own command line also contained `src/index.ts`, so `pkill -f "src/index.ts"` matched it. The server started with `&` died together with the shell.
+   - **Fix:** run the server as a background task and stop it by its task id.
+8. **Errors were not consistent JSON.** `GET /api/patients/:id` with a valid but unknown id returned plain text `Not Found`. Zod errors came back as an array.
+   - **Cause:** `res.sendStatus(404)` sends the status name as text. The Zod error format came from the previous version of the middleware.
+   - **Fix:** routes throw `HttpError`, and `errorMiddleware` always responds with `{ error: string }`. The frontend reads the message with `getErrorMessage()`. This also fixed `PatientListPage`, which showed "Unrecognized axios error" for every validation error.
+9. **Delete that looked broken.** An apparent delete bug was a test mistake: the REST Client variable pointed to a different patient. The cascade delete of entries was confirmed in Neon.
+
+### Stage 3
+
+10. **Scope change: reserved usernames.** `admin`, `administrator`, `root`, `system` and `support` are reserved, case-insensitively.
+    - The availability route returns the reason (`reserved` or `taken`).
+    - `POST /api/users` rejects reserved names with 400, even if the frontend is bypassed.
+    - The list lives in a single constant, `RESERVED_USERNAMES`.
+11. **Scope change: roles and admin permissions.**
+    - Added the `role` and `disabled` columns (migration 0001) and the `make-admin` script.
+    - `role` goes in the JWT and in the login response. A disabled account gets 401.
+    - Admin-only routes return 403 to everyone else.
+    - An admin cannot delete or disable their own account.
+    - The `created_by` FK changed from `SET NULL` to `RESTRICT`, so the database itself prevents deleting a user who has entries (the API returns 409).
+12. **Scope change planned for Stage 4.** An admin area to list, disable, enable and delete users, plus a create-user form. Admin-only buttons are hidden from other users, and deleting a patient asks for confirmation.
+13. **Version check failed with `ERR_PACKAGE_PATH_NOT_EXPORTED`.**
+    - **Cause:** `require('bcryptjs/package.json')` is not exposed by bcryptjs 3's `exports`.
+    - **Fix:** the installation was correct. The versions were checked by reading `package.json` directly from the package folder.
+14. **Slow lint.** A combined `tsc` + lint command for both projects went past the 2-minute timeout.
+    - **Cause:** type-checked ESLint rules are slow on WSL (about 14 s for the backend alone).
+    - **Fix:** run lint in the background or with a longer timeout. The code is not affected.
+15. **The dev server reported 11 TypeScript errors: `role` and `disabled` did not exist on the users table type.**
+    - **Cause:** the backend dev server was running in watch mode and recompiled while the edits were still in progress. The routes and services that use `role` and `disabled` were saved before the schema change, so the intermediate state did not typecheck.
+    - **Fix:** none was needed in the code. Once all the edits were saved, `tsc --noEmit` passed with no errors.
+16. **The backend did not start without `SECRET`.**
+    - **Cause:** `config.ts` throws `SECRET environment variable is not set` on purpose, so the server never signs tokens with an empty key.
+    - **Fix:** the developer added `SECRET` to `.env`. `.env.example` already listed it.
+17. **401 "token invalid" in the REST Client.**
+    - **Cause:** a protected request was sent before its named login request (`# @name login` / `adminLogin`), so `{{login.response.body.token}}` had no value yet.
+    - **Fix:** run the login request first. This was not a backend bug.
+18. **Real credentials in `requests/users.rest`.** A real email and password were left in the request file during manual testing.
+    - **Fix:** they were replaced with placeholders before committing, and a grep check was added to the commit routine.
+
+### Stage 4
+
+19. **Requests sent without a token.** `App` fetched patients and diagnoses on mount, before login, which would return 401.
+    - **Fix:** the fetch moved to a `useEffect` that depends on `user` and only runs when someone is logged in.
+20. **A reload redirected to login.**
+    - **Cause:** reading the user from localStorage inside a `useEffect` left `user = null` on the first render, so the protected route redirected.
+    - **Fix:** read the user in the initial `useState` value.
+21. **The entry form showed stale values.**
+    - **Cause:** `useState` only uses its initial value once, so switching from one entry to another kept the previous entry's values in the form.
+    - **Fix:** `key={entry.id}` remounts the form. The form only resets after creating an entry; after an edit it simply closes.
+22. **Requirement change for Stage 7.** Reviewers will not have admin access, so the README must show the admin features with screenshots and a GIF stored in `docs/images/`.
+    - **What it revealed:** there was no admin users screen to capture. The `/admin/users` page was added to Stage 6.
+    - **Also changed:** "added by" became "Created by" on entries, to match the captions. The file name `admin-flow.git` in the request was a typo and was recorded as `admin-flow.gif`.
+23. **Sign-up never showed "Username available".** A free username (e.g. `danilor`) only showed the rules text.
+    - **Cause:** the component only kept an error state (`usernameError`). When the check returned `available: true`, the error was cleared and the helper text went back to the rules.
+    - **Fix:** added a `usernameAvailable` state, reset on every change, which shows "Username available" in the success color. A `useRef` with the latest value discards responses that arrive after the field has changed. This fix was committed separately.
+
+### Stage 5
+
+24. **The patient page stayed on "Loading..." forever for an unknown id.**
+    - **Cause:** `getPatient` rejected with 404 and nothing handled the error, so `patient` stayed `undefined`.
+    - **Fix:** a `try/catch` with separate found, not-found and error states. A 400 for a malformed id is also treated as "not found". Responses for an old id that arrive after navigating to another patient are ignored.
+25. **An expired or invalid token left the app "logged in" but broken.**
+    - **Cause:** requests failed with 401, but the user stayed in localStorage.
+    - **Fix:** an axios response interceptor that only acts on requests carrying an `Authorization` header, so a wrong-password login is not turned into a logout. It logs the user out and redirects to `/login` with the reason.
+26. **Lint warning when resetting state in `useEffect`.**
+    - **Cause:** resetting state synchronously when the `id` changes breaks the `react-hooks/set-state-in-effect` rule (plugin v7).
+    - **Fix:** store the id together with the result and derive "Loading..." from it.
+27. **A tampered token on reload left an empty list and "Logged in as admin".** `GET /api/patients` and `GET /api/diagnoses` returned 401, but the app did not log out.
+    - **Cause:** the interceptor was registered in a `useEffect` declared after the effect that sent the requests. axios builds the interceptor chain when a request starts, so requests from the first render went out without it. The list also started as `[]`, and errors only went to the console.
+    - **Fix:** a shared `apiClient` registers its interceptors when the module loads and injects the token. If React is not subscribed yet, the logout message is kept until it is. The session is ended only once when several 401s arrive together. Screens now have explicit loading, error and loaded states with "Try again".
+    - **Lesson:** the Stage 5 test registered the interceptor before sending the request, so it did not reproduce the reload. The new test uses the real order.
+
+### Stage 6
+
+28. **Raw "Network Error" when the backend was down.**
+    - **Cause:** with no response there is no `{ error }` body, so `getErrorMessage` fell back to axios's `error.message`.
+    - **Fix:** when there is no `response`, it returns "The server is unavailable. Try again in a moment.", and every screen uses it.
+29. **The confirmation dialog went blank or changed its text while closing.**
+    - **Cause:** the action target was cleared on close. During the exit animation the title was empty on the admin page, and it switched to "Delete entry?" when cancelling a patient delete. This would have shown up in `admin-flow.gif`.
+    - **Fix:** separated "open" (`confirmOpen`) from the pending action, which is only replaced on the next open.
+30. **`AddEntryForm` depended on `PatientPage` to save.**
+    - **Cause:** the page made the API calls and handled the form's errors.
+    - **Fix:** the form saves on its own and reports the result through `onSuccess`.
+31. **Entries from the seed showed no author.**
+    - **Cause:** `createdBy` is `null` on purpose for imported data, and the UI only rendered something when there was an author.
+    - **Fix:** show "Imported (sample data)" in a muted style. Seeded entries are not assigned to any user.
+32. **The Health Rating column showed the same value for every patient.**
+    - **Cause:** `rating={1}` was hard-coded, and the list API sent no entries.
+    - **Fix:** the backend returns `latestHealthCheckRating`, taken from the most recent HealthCheck by date (on a same-day tie, the worse rating). The frontend applies the same rule when entries change. The column is empty when there is no HealthCheck.
+33. **The rating subquery compared the wrong column.**
+    - **Cause:** in a single-table query, Drizzle drops the table name, so `"id"` inside the subquery resolved to `entries.id`, and the rating would always be `null`.
+    - **Fix:** qualify the columns explicitly. This was caught by inspecting the generated SQL, before running it against the database.
+34. **Stages 5 and 6 were committed together.** Stage 5 had not been committed separately, so both stages went into a single commit, together with the fixes made before it. This was not a code problem. The README (Stage 7) will mention it in the AI-assisted development section.
