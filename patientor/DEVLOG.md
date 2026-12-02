@@ -115,8 +115,44 @@ d2045f9 feat(backend): persist patients, entries and diagnoses with Drizzle
 dc7fb1b feat: handle sessions and errors, add admin users page and health ratings
 ```
 
+### Stage 6.5 – Automated tests and CI
+First reviewed the existing tests and workflows and listed what the database and authentication had broken (problem 35). The developer approved the plan before any change.
+
+- **Testing routes** (Full Stack Open part 5 pattern), in `src/routes/testing.ts`:
+  - `POST /api/testing/reset` empties every table (users included) with a single `TRUNCATE ... CASCADE` and reseeds patients, entries and diagnoses;
+  - `POST /api/testing/make-admin` (`{ email, username? }`) promotes a user, so tests create an admin through the API.
+  - The router is only registered when `NODE_ENV=test`, and it checks `NODE_ENV` again on every request (it answers 404 `unknown endpoint` otherwise).
+  - The server prints a clear warning at startup when the testing routes are enabled.
+- **Shared logic instead of copies:**
+  - the seed logic moved to `src/db/seeder.ts` (`seedDatabase()`), used by `npm run db:seed` and by the reset;
+  - the make-admin logic moved to `userService.promoteToAdmin`, used by the `make-admin` script and by the testing route.
+- **Scripts:** `start:test` (forces `NODE_ENV=test`) and `db:migrate:test`. Both load `.env.test` with `--env-file-if-exists`, never `.env`. `.env.example` explains `.env.test`.
+- **API tests** (`patientor-api-tests`), rewritten. Each test resets the database and creates a user and an admin through the API. They cover:
+  - 401 without a token, with an invalid token and for a disabled account;
+  - 403 for regular users on admin-only actions;
+  - CRUD for patients and entries, including the entry author and the health rating in the list;
+  - sign-up, username availability and reserved names;
+  - the reset itself.
+- **E2E tests** (`patientor-tests`), rewritten. They cover:
+  - sign-up (availability, taken and reserved names), login, wrong password and logout;
+  - the patient list and adding a patient;
+  - the patient page and adding an entry ("Created by");
+  - no delete buttons or admin link for regular users;
+  - the admin users page;
+  - an admin deleting a patient, cancelling first and then confirming.
+- **Tests run one at a time** (`workers: 1`, `fullyParallel: false`), because every test resets the shared database.
+- **Workflows:**
+  - Node 24;
+  - a step that fails early when the `PATIENTOR_DATABASE_URL` or `PATIENTOR_SECRET` secrets are missing;
+  - migrations and a reset run against the test database (a dedicated Neon branch, never production);
+  - the backend is started with `NODE_ENV=test`, and CI waits for it with `wait-on`;
+  - the backend log is shown when a step fails;
+  - both workflows share one concurrency group.
+
+**Commit:** proposed at the end of the stage (see the developer's `git log`).
+
 ### Next
-An extra stage that the developer will define, then Stage 7 (README).
+Stage 7 (README).
 
 ## Problem log
 
@@ -233,3 +269,35 @@ An extra stage that the developer will define, then Stage 7 (README).
     - **Cause:** in a single-table query, Drizzle drops the table name, so `"id"` inside the subquery resolved to `entries.id`, and the rating would always be `null`.
     - **Fix:** qualify the columns explicitly. This was caught by inspecting the generated SQL, before running it against the database.
 34. **Stages 5 and 6 were committed together.** Stage 5 had not been committed separately, so both stages went into a single commit, together with the fixes made before it. This was not a code problem. The README (Stage 7) will mention it in the AI-assisted development section.
+
+### Stage 6.5
+
+35. **The tests and workflows from before the database and authentication no longer worked.** Found while reviewing them, before any change.
+    - **What broke:**
+      - In CI, `npm start` loads `.env`, which does not exist there, so the backend never started. There was no `DATABASE_URL` or `SECRET`, and no migration step.
+      - Every patient and diagnosis route now returns 401 without a token. `POST /api/patients` returns 201, not 200. The 400 tests got 401, because authentication runs before validation.
+      - Every E2E page redirects to `/login`.
+      - Tests depended on data left over by earlier runs.
+      - The API workflow waited for the server with `sleep 3`, which is too short now that `start` runs `tsc` first.
+    - **Fix:** the testing reset, tests rewritten with login, and new workflow steps (see Stage 6.5 above).
+36. **`NODE_ENV=test` would have turned the frontend into a development build.**
+    - **Cause:** Vite keeps a `NODE_ENV` that is already set. With `NODE_ENV=test` at job level, `vite build` would have bundled React's development build.
+    - **Fix:** `NODE_ENV`, `DATABASE_URL` and `SECRET` are set only on the backend steps that need them. This also gives the secrets to fewer steps.
+37. **Both workflows would reset the same database at the same time.**
+    - **Cause:** both run on the same push, against the same test database.
+    - **Fix:** both workflows use the same `concurrency` group (`patientor-test-database`), so GitHub runs them one after the other.
+    - **Side effect:** GitHub keeps only one pending run per group, so when pushes arrive quickly, an older queued run is replaced by the newer one.
+38. **Loading `.env.test` locally without breaking CI.**
+    - **Cause:** `--env-file` fails when the file is missing, and CI has no `.env.test`.
+    - **Fix:** `--env-file-if-exists` (Node 22.9+, so the workflows pin Node 24). Variables already present in the environment are not overwritten by the file, so in CI the secrets are used.
+    - **Also:** `start:test` sets `NODE_ENV=test` itself, so the testing routes do not depend on what `.env.test` contains.
+39. **The reset also had to remove users.**
+    - **Cause:** test users would pile up and make sign-up tests fail with 409. Because of `ON DELETE RESTRICT`, users cannot be removed while entries reference them.
+    - **Fix:** a single `TRUNCATE ... CASCADE` over every table. A token issued before a reset returns 401 (`user not found`), and a test covers this.
+40. **The make-admin logic would have been duplicated.** The test-only route needed the same rules as the script.
+    - **Fix:** the logic moved to `userService.promoteToAdmin`, and the script now only parses arguments and prints the result.
+41. **`npx tsc` installed an unrelated package.**
+    - **Cause:** the test folders have no TypeScript installed, so `npx tsc` downloaded the npm package called `tsc`. It is not the compiler: it only printed a warning, and nothing was compiled.
+    - **Fix:** the test files were typechecked with the backend's compiler (`../patientor/backend/node_modules/.bin/tsc`).
+42. **Different Playwright versions.** `patientor-api-tests/package.json` asked for `^1.42.1`, while its lock file and the E2E project already used 1.64.1.
+    - **Fix:** both now ask for `^1.64.1`.

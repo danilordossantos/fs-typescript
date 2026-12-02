@@ -8,9 +8,11 @@
     "tsc": "tsc",
     "dev": "concurrently \"tsc --watch\" \"node --env-file=.env --watch --experimental-transform-types src/index.ts\"",
     "start": "tsc && node --env-file=.env --experimental-transform-types src/index.ts",
+    "start:test": "tsc && NODE_ENV=test node --env-file-if-exists=.env.test --experimental-transform-types src/index.ts",
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file=.env ./node_modules/drizzle-kit/bin.cjs migrate",
+    "db:migrate:test": "node --env-file-if-exists=.env.test ./node_modules/drizzle-kit/bin.cjs migrate",
     "db:seed": "node --env-file=.env --experimental-transform-types src/db/seed.ts",
     "make-admin": "node --env-file=.env --experimental-transform-types src/scripts/makeAdmin.ts"
   },

@@ -1,12 +1,11 @@
 import bcrypt from 'bcryptjs';
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { entries, users } from '../db/schema.ts';
 import { getPgError, PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION } from '../db/pgError.ts';
 import { HttpError } from '../errors.ts';
 import { isReservedUsername } from '../constants.ts';
 import { Role, type CreatedUser, type NewUser, type UserListItem, type UsernameAvailability } from '../types.ts';
-
 const SALT_ROUNDS = 10;
 
 const findById = async (id: string) => {
@@ -130,6 +129,37 @@ const deleteUser = async (actingUserId: string, targetId: string): Promise<void>
     }
 };
 
+// Promotes an existing user to admin and optionally changes their username.
+// Reserved usernames are allowed here on purpose (this is the only way to get one);
+// the username must already have passed UsernameSchema.
+// Used by the make-admin script and by the test-only POST /api/testing/make-admin.
+const promoteToAdmin = async (email: string, username?: string): Promise<{ username: string, role: Role }> => {
+    const user = await findByEmail(email);
+    if (!user) {
+        throw new HttpError(404, `no user found with email ${email.toLowerCase()}`);
+    }
+
+    const changes: Partial<typeof users.$inferInsert> = { role: Role.Admin };
+
+    if (username !== undefined) {
+        const [owner] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(sql`lower(${users.username})`, username.toLowerCase()), ne(users.id, user.id)));
+        if (owner) {
+            throw new HttpError(409, `username "${username}" is already used by another account`);
+        }
+        changes.username = username;
+    }
+
+    const [updated] = await db
+        .update(users)
+        .set(changes)
+        .where(eq(users.id, user.id))
+        .returning({ username: users.username, role: users.role });
+    return updated;
+};
+
 export default {
     findById,
     findByEmail,
@@ -138,4 +168,5 @@ export default {
     listUsers,
     setDisabled,
     deleteUser,
+    promoteToAdmin,
 };
