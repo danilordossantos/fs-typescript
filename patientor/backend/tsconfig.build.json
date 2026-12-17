@@ -1,0 +1,16 @@
+// Production build (Dockerfile): compiles src/ and data/ to JavaScript in dist/,
+// so the server runs with plain `node` instead of --experimental-transform-types.
+// The base tsconfig.json stays noEmit for development, lint and typechecking.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    // Rewrites `./x.ts` imports to `./x.js` in the emitted files.
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": ".",
+    "outDir": "./dist",
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["src", "data"]
+}

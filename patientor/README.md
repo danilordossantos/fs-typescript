@@ -8,9 +8,10 @@ Patientor is a small patient record system for a medical clinic. It started as t
 2. [Features and tech stack](#features-and-tech-stack)
 3. [Getting started](#getting-started)
 4. [Testing](#testing)
-5. [Screenshots](#screenshots)
-6. [AI-assisted development](#ai-assisted-development)
-7. [Problems solved during development](#problems-solved-during-development)
+5. [Deployment](#deployment)
+6. [Screenshots](#screenshots)
+7. [AI-assisted development](#ai-assisted-development)
+8. [Problems solved during development](#problems-solved-during-development)
 
 ## Problem statement
 
@@ -54,6 +55,7 @@ Patient data is stored in a database and is only visible to logged-in users. Des
 | Authentication | JSON Web Tokens (`jsonwebtoken`), password hashing with `bcryptjs` |
 | Frontend | React 19, TypeScript, Vite, Material UI (with `@mui/icons-material`), React Router, axios |
 | Testing | Playwright (API tests and E2E tests), GitHub Actions |
+| Deployment | Docker (multi-stage, Node 24), [Fly.io](https://fly.io) |
 
 ## Getting started
 
@@ -109,7 +111,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-The frontend calls the API at `http://localhost:3001/api` (`frontend/src/constants.ts`).
+The frontend always calls the API at the relative `/api` (`frontend/src/constants.ts`). In development, Vite forwards `/api` to `http://localhost:3001` (`server.proxy` in `frontend/vite.config.ts`). `vite preview`, used by the E2E workflow, does the same (`preview.proxy`). In production, Express serves the frontend and the API from the same origin.
 
 ## Testing
 
@@ -165,9 +167,70 @@ Run the two suites one after the other, never at the same time: both reset the s
 Two GitHub Actions workflows run on every push and pull request to `main`/`master`:
 
 - `.github/workflows/patientor-api-tests.yml`: installs and lints the backend, runs the migrations on the test database, starts the backend with `NODE_ENV=test`, waits for it with `wait-on`, resets the database and runs the API tests.
-- `.github/workflows/patientor-e2e-tests.yml`: the same backend steps, plus a production build of the frontend served with `vite preview`, then the E2E tests.
+- `.github/workflows/patientor-e2e-tests.yml`: the same backend steps, plus a production build of the frontend served with `vite preview` (whose proxy forwards `/api` to the backend on port 3001), then the E2E tests.
 
 They need two repository secrets that point to the **test** database: `PATIENTOR_DATABASE_URL` and `PATIENTOR_SECRET`. A first step fails with a clear message if either is missing. The secrets and `NODE_ENV=test` are only given to the backend steps, so the frontend build stays a production build. Both workflows share the `patientor-test-database` concurrency group, so they never reset the database at the same time. The backend log is printed when a step fails, and the Playwright report is uploaded as an artifact.
+
+## Deployment
+
+The app is deployed to [Fly.io](https://fly.io) as a **single app**, as in Full Stack Open part 3: one container runs Express, which serves both the API (`/api/...`) and the built frontend.
+
+How it works:
+
+- **`Dockerfile`** (multi-stage, Node 24):
+  1. builds the frontend with Vite;
+  2. compiles the backend to JavaScript with `tsc -p tsconfig.build.json` and removes the devDependencies;
+  3. the runtime image keeps only `node_modules`, `dist/`, the SQL migrations and the frontend build. It runs `node dist/src/index.js` with plain Node, as the unprivileged `node` user.
+- **`.dockerignore`** keeps `node_modules`, `dist`, every `.env*` file, tests and docs out of the build.
+- **Production mode:** the image and `fly.toml` set `NODE_ENV=production`, so the testing routes (`/api/testing/...`) are never registered.
+- **Frontend serving:** `FRONTEND_DIST` points Express to the frontend build. Any `GET` outside `/api` returns `index.html`, so `/patients/:id` and `/admin/users` work on reload. Unknown `/api` routes still return a JSON 404.
+- **Migrations:** `fly.toml` runs `npm run db:migrate:prod` as the `release_command`, before each new version goes live. The script uses drizzle-orm's programmatic migrator (drizzle-kit stays a devDependency), applies every pending migration in a single transaction, and shares drizzle-kit's journal table, so migrations already applied with `npm run db:migrate` are skipped. If it fails, the deploy stops.
+- **Health check:** `GET /api/health` answers `{ "status": "ok" }` without touching the database.
+- **Region and machines:** `gru` (São Paulo), with `min_machines_running = 0`. Idle machines stop, so **the first request after a quiet period can take a few seconds (cold start)**. A sleeping Neon compute can add a little more.
+
+### Secrets
+
+Set with `fly secrets set`. They are never stored in `fly.toml` or in the image.
+
+| Secret | Value |
+| --- | --- |
+| `DATABASE_URL` | Connection string of the **production** Neon database. Never the test branch: the tests empty their database. |
+| `SECRET` | Long random string used to sign the JWTs, for example `openssl rand -hex 32`. Changing it logs everyone out. |
+
+### Commands
+
+Run from the `patientor/` folder, where `fly.toml` and the `Dockerfile` are:
+
+```bash
+cd patientor
+fly auth login
+
+# 1. Create the app (fly.toml and the Dockerfile already exist, so no `fly launch`)
+fly apps create patientor-danilordossantos
+
+# 2. Secrets (production database, never the test branch)
+fly secrets set DATABASE_URL='<production Neon connection string>' SECRET="$(openssl rand -hex 32)"
+
+# 3. Build, run the migrations (release_command) and start the app
+fly deploy
+
+# 4. Check it
+fly status
+fly logs
+fly open
+```
+
+After the first deploy, sign up on the site, then promote that account to admin. The `:prod` scripts read the environment (Fly secrets), not a `.env` file:
+
+```bash
+fly ssh console -C "sh -c 'cd /app && npm run make-admin:prod -- you@example.com'"
+```
+
+Optional: load the sample patients and diagnoses into production (the seed is idempotent):
+
+```bash
+fly ssh console -C "sh -c 'cd /app && node dist/src/db/seed.js'"
+```
 
 ## Screenshots
 
@@ -216,6 +279,7 @@ Paths are relative to `patientor/`, except the test projects and workflows, whic
 | 6.5 – Tests and CI | Test-only reset and make-admin routes, shared seeder and `promoteToAdmin`, rewritten API and E2E tests, updated workflows | `backend/src/routes/testing.ts`, `backend/src/services/` (`testingService.ts`, `userService.ts`), `backend/src/db/` (`seeder.ts`, `seed.ts`), `backend/src/scripts/makeAdmin.ts`, `backend/src/config.ts`, `backend/src/index.ts`, `backend/package.json`, `backend/.env.example`, `DEVLOG.md`; `patientor-api-tests/` (`tests/api.test.ts`, `tests/helpers.ts`, `playwright.config.ts`, `package.json`), `patientor-tests/` (`tests/e2e.test.ts`, `tests/helpers.ts`, `playwright.config.ts`), `.github/workflows/` (`patientor-api-tests.yml`, `patientor-e2e-tests.yml`) | `e342874` |
 | 7 – Fix | Sign-up username check runs while typing (debounced, 400 ms) instead of on blur; the previous request is aborted | `frontend/src/components/SignUpPage/index.tsx`, `frontend/src/services/users.ts`; `patientor-tests/tests/e2e.test.ts` | `61152ad` |
 | 7 – README | This README and `docs/images/README.md` | `README.md`, `docs/images/README.md`, `DEVLOG.md` | — |
+| 8 – Deploy | Fly.io single app: Express serves the built frontend with SPA fallback, `/api/health`, backend compiled to JavaScript, transactional production migrations, `make-admin:prod`, relative `/api` with a Vite proxy | `Dockerfile`, `.dockerignore`, `fly.toml`, `backend/src/index.ts`, `backend/src/config.ts`, `backend/src/db/migrate.ts`, `backend/src/scripts/makeAdmin.ts`, `backend/tsconfig.build.json`, `backend/eslint.config.mjs`, `backend/package.json`, `frontend/src/constants.ts`, `frontend/vite.config.ts`, `README.md`, `DEVLOG.md` | — |
 
 Other commits: `e210de7` and `7acd8e6` (ignore the backend `.env` file and `dist` folder, before Stage 1) and `c8b8a12` (ignore backend `.env.*` files except `.env.example`).
 
@@ -223,7 +287,7 @@ Other commits: `e210de7` and `7acd8e6` (ignore the backend `.env` file and `dist
 
 ## Problems solved during development
 
-A summary of the most relevant problems. [`DEVLOG.md`](DEVLOG.md) has the full list (43 items) with every detail.
+A summary of the most relevant problems. [`DEVLOG.md`](DEVLOG.md) has the full list (51 items) with every detail.
 
 | Problem | Cause | Fix |
 | --- | --- | --- |

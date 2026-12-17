@@ -4,12 +4,13 @@
 // POST /api/testing/make-admin route).
 //
 // Usage: npm run make-admin -- <email> [--username <username>]
+//        npm run make-admin:prod -- <email> [...]  (production: reads the environment, no .env)
 import { parseArgs } from 'node:util';
 import userService from '../services/userService.ts';
 import { HttpError } from '../errors.ts';
 import { UsernameSchema } from '../types.ts';
 
-const USAGE = 'Usage: npm run make-admin -- <email> [--username <username>]';
+const USAGE = 'Usage: npm run make-admin[:prod] -- <email> [--username <username>]';
 
 const fail = (message: string): never => {
     console.error(message);
