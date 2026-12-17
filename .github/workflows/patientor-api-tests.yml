@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main, master ]
 
+# Both patientor test workflows reset the same test database, so they share
+# this group and never run at the same time.
+concurrency:
+  group: patientor-test-database
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,10 +20,23 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v6
 
+    # Node 24 is required for `node --env-file-if-exists`.
     - name: Setup Node.js
       uses: actions/setup-node@v5
       with:
         node-version: '24'
+
+    # Secrets are only given to the steps that need them. NODE_ENV=test is not
+    # set for the whole job, so it never reaches other tools.
+    - name: Check test database secrets
+      env:
+        DATABASE_URL: ${{ secrets.PATIENTOR_DATABASE_URL }}
+        SECRET: ${{ secrets.PATIENTOR_SECRET }}
+      run: |
+        if [ -z "$DATABASE_URL" ] || [ -z "$SECRET" ]; then
+          echo "::error::The PATIENTOR_DATABASE_URL and PATIENTOR_SECRET secrets must be set (test database only)."
+          exit 1
+        fi
 
     - name: Install patientor backend dependencies
       working-directory: ./patientor/backend
@@ -27,12 +46,27 @@ jobs:
       working-directory: ./patientor/backend
       run: npm run lint
 
-    - name: Start patientor backend server
+    - name: Run migrations on the test database
       working-directory: ./patientor/backend
+      env:
+        DATABASE_URL: ${{ secrets.PATIENTOR_DATABASE_URL }}
+      run: npm run db:migrate:test
+
+    - name: Start patientor backend (NODE_ENV=test)
+      working-directory: ./patientor/backend
+      env:
+        DATABASE_URL: ${{ secrets.PATIENTOR_DATABASE_URL }}
+        SECRET: ${{ secrets.PATIENTOR_SECRET }}
+        NODE_ENV: test
       run: |
-        npm start &
+        npm run start:test > backend.log 2>&1 &
         echo $! > server.pid
-        sleep 3
+
+    - name: Wait for the backend
+      run: npx --yes wait-on http://localhost:3001/api/ping --timeout 60000
+
+    - name: Reset and seed the test database
+      run: curl --fail-with-body -X POST http://localhost:3001/api/testing/reset
 
     - name: Install test dependencies
       working-directory: ./patientor-api-tests
@@ -45,6 +79,10 @@ jobs:
     - name: Run API tests
       working-directory: ./patientor-api-tests
       run: npm test
+
+    - name: Show backend log
+      if: failure()
+      run: cat patientor/backend/backend.log || true
 
     - name: Upload test report
       uses: actions/upload-artifact@v5

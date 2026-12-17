@@ -17,10 +17,16 @@ export interface Patient {
   gender: Gender;
   ssn: string;
   dateOfBirth: string;
-  entries: Entry[]
+  entries: EntryWithAuthor[]
 }
 
 export type NonSensitivePatient = Omit<Patient, 'ssn' | 'entries'>;
+
+// Row of the patient list (GET /api/patients): the rating comes from the
+// patient's latest HealthCheck entry and is null when there is none.
+export type PatientListItem = NonSensitivePatient & {
+  latestHealthCheckRating: HealthCheckRating | null;
+};
 
 export type PatientFormValues = Omit<Patient, "id" | "entries">;
 
@@ -66,11 +72,64 @@ type UnionOmit<T, K extends string | number | symbol> = T extends unknown ? Omit
 
 export type EntryWithoutId = UnionOmit<Entry, 'id'>;
 
-export interface ValidationIssue {
-  message: string;
-  path: string[];
+// Public information about the user who created an entry.
+export interface EntryAuthor {
+  id: string;
+  username: string;
 }
 
-export interface ValidationErrorResponse {
-  error: ValidationIssue[];
+export type EntryWithAuthor = Entry & { createdBy: EntryAuthor | null };
+
+export type Role = 'user' | 'admin';
+
+// Returned by POST /api/login and kept in localStorage.
+export interface LoggedUser {
+  token: string;
+  id: string;
+  username: string;
+  role: Role;
+}
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+export interface SignUpValues {
+  username: string;
+  email: string;
+  password: string;
+}
+
+export type UsernameAvailability =
+  | { available: true }
+  | { available: false, reason: 'reserved' | 'taken' };
+
+// Every error response from the backend has this shape.
+export interface ErrorResponse {
+  error: string;
+}
+
+// State of a request whose data is shown on a page.
+export type LoadStatus =
+  | { state: 'loading' }
+  | { state: 'loaded' }
+  | { state: 'error', message: string };
+
+// Returned by sign-up / admin user creation.
+export interface CreatedUser {
+  id: string;
+  username: string;
+  role: Role;
+  createdAt: string;
+}
+
+// A row of the admin user list (GET /api/users).
+export interface UserListItem {
+  id: string;
+  username: string;
+  email: string;
+  role: Role;
+  disabled: boolean;
+  createdAt: string;
 }

@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Needs the backend running with NODE_ENV=test against the test database
+// (`npm run start:test` in patientor/backend) and the frontend on port 5173.
+// Every test resets that database, so tests run one at a time.
+
 export default defineConfig({
   testDir: './tests',
   timeout: 30000,

@@ -7,6 +7,9 @@ import { PatientFormValues, Gender } from "../../types";
 interface Props {
   onCancel: () => void;
   onSubmit: (values: PatientFormValues) => void;
+  // Pre-fills the form when editing an existing patient.
+  initialValues?: PatientFormValues;
+  submitLabel?: string;
 }
 
 interface GenderOption{
@@ -18,12 +21,12 @@ const genderOptions: GenderOption[] = Object.values(Gender).map(v => ({
   value: v, label: v.toString()
 }));
 
-const AddPatientForm = ({ onCancel, onSubmit }: Props) => {
-  const [name, setName] = useState('');
-  const [occupation, setOccupation] = useState('');
-  const [ssn, setSsn] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [gender, setGender] = useState(Gender.Other);
+const AddPatientForm = ({ onCancel, onSubmit, initialValues, submitLabel = 'Add' }: Props) => {
+  const [name, setName] = useState(initialValues?.name ?? '');
+  const [occupation, setOccupation] = useState(initialValues?.occupation ?? '');
+  const [ssn, setSsn] = useState(initialValues?.ssn ?? '');
+  const [dateOfBirth, setDateOfBirth] = useState(initialValues?.dateOfBirth ?? '');
+  const [gender, setGender] = useState(initialValues?.gender ?? Gender.Other);
 
   const onGenderChange = (event: SelectChangeEvent<string>) => {
     event.preventDefault();
@@ -64,7 +67,8 @@ const AddPatientForm = ({ onCancel, onSubmit }: Props) => {
         />
         <TextField
           label="Date of birth"
-          placeholder="YYYY-MM-DD"
+          type="date"
+          slotProps={{ inputLabel: { shrink: true } }}
           fullWidth
           value={dateOfBirth}
           onChange={({ target }) => setDateOfBirth(target.value)}
@@ -109,7 +113,7 @@ const AddPatientForm = ({ onCancel, onSubmit }: Props) => {
               type="submit"
               variant="contained"
             >
-              Add
+              {submitLabel}
             </Button>
           </Grid>
         </Grid>

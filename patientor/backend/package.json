@@ -6,9 +6,15 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "tsc": "tsc",
-    "dev": "concurrently \"tsc --watch\" \"node --watch --experimental-transform-types src/index.ts\"",
-    "start": "tsc && node --experimental-transform-types src/index.ts",
-    "lint": "eslint ."
+    "dev": "concurrently \"tsc --watch\" \"node --env-file=.env --watch --experimental-transform-types src/index.ts\"",
+    "start": "tsc && node --env-file=.env --experimental-transform-types src/index.ts",
+    "start:test": "tsc && NODE_ENV=test node --env-file-if-exists=.env.test --experimental-transform-types src/index.ts",
+    "lint": "eslint .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file=.env ./node_modules/drizzle-kit/bin.cjs migrate",
+    "db:migrate:test": "node --env-file-if-exists=.env.test ./node_modules/drizzle-kit/bin.cjs migrate",
+    "db:seed": "node --env-file=.env --experimental-transform-types src/db/seed.ts",
+    "make-admin": "node --env-file=.env --experimental-transform-types src/scripts/makeAdmin.ts"
   },
   "keywords": [],
   "author": "",
@@ -19,16 +25,21 @@
     "@stylistic/eslint-plugin": "^5.10.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.5",
     "concurrently": "^10.0.6",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10.12.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.2"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
+    "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
-    "uuid": "^14.0.3",
+    "jsonwebtoken": "^9.0.3",
     "zod": "^4.6.7"
   }
 }
