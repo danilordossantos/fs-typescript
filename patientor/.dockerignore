@@ -1,0 +1,24 @@
+# Dependencies and build output: reinstalled and rebuilt inside the image.
+**/node_modules
+**/dist
+
+# Secrets and local environment files: never sent to the build.
+**/.env
+**/.env.*
+
+# Tests and test helpers.
+**/tests
+**/e2e
+**/*.test.ts
+**/*.spec.ts
+**/playwright-report
+**/test-results
+backend/requests
+
+# Docs, logs and deployment files the image does not need.
+docs
+**/*.md
+gitlog.txt
+Dockerfile
+.dockerignore
+fly.toml

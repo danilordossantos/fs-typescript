@@ -3,6 +3,9 @@ import tseslint from 'typescript-eslint';
 import stylistic from '@stylistic/eslint-plugin';
 
 export default tseslint.config({
+    // Compiled output of `npm run build` (production image).
+    ignores: ['dist/'],
+}, {
     files: ['**/*.ts'],
     extends: [
         eslint.configs.recommended,

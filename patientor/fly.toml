@@ -1,0 +1,40 @@
+# Fly.io configuration for Patientor (single app: API + frontend).
+# Secrets (set with `fly secrets set`, never in this file): DATABASE_URL, SECRET.
+
+app = 'patientor-danilordossantos'
+primary_region = 'gru'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  # Testing routes are only registered when NODE_ENV=test.
+  NODE_ENV = 'production'
+  PORT = '3001'
+
+[deploy]
+  # Runs on a temporary machine with the new image and the app's secrets,
+  # before the new version is released. If it fails, the deploy stops.
+  release_command = 'npm run db:migrate:prod'
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  # Machines stop when idle; the first request afterwards waits for a cold start.
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  # Lightweight check: GET /api/health does not touch the database.
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    path = '/api/health'
+    timeout = '5s'
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1

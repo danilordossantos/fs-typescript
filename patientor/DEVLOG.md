@@ -163,6 +163,60 @@ First reviewed the existing tests and workflows and listed what the database and
 
 **Commit:** proposed at the end of the stage (see the developer's `git log`).
 
+### Stage 8 – Deploy to Fly.io
+First presented the plan (written to the local `REVIEW.md`). The developer approved it with changes: production migrations through drizzle-orm's programmatic migrator instead of moving drizzle-kit to dependencies, a `make-admin:prod` script, the backend compiled to JavaScript if feasible, the app name `patientor-danilordossantos`, `fly apps create` instead of `fly launch`, and a relative `/api` with a Vite proxy because the E2E workflow uses `vite preview`.
+
+- **Single app (Full Stack Open part 3):** Express serves the API and the built frontend.
+  - `FRONTEND_DIST` (set in the Dockerfile) points to the frontend build. It is resolved to an absolute path, and the server refuses to start if `index.html` is missing there.
+  - `express.static`, plus an SPA fallback: every `GET` that is not under `/api` returns `index.html`, so `/patients/:id` and `/admin/users` work on reload. Unknown `/api` routes still return the JSON 404.
+  - When `FRONTEND_DIST` is unset (development, tests), nothing changes.
+- **Health check:** `GET /api/health` returns `{ status: 'ok' }` without querying the database.
+- **Port:** `PORT` from the environment, default 3001.
+- **Frontend:** `apiBaseUrl` is always the relative `/api`. `vite.config.ts` proxies `/api` to `http://localhost:3001` in both `server.proxy` (`npm run dev`) and `preview.proxy` (`vite preview`, used by the E2E workflow).
+- **Backend compiled to JavaScript:** feasible with few changes, so it was done.
+  - `tsconfig.build.json` extends the base config with `noEmit: false`, `rewriteRelativeImportExtensions` (rewrites `./x.ts` imports to `./x.js`), `rootDir: "."`, `outDir: "dist"`, and includes `src` and `data`.
+  - The output lands in `dist/src/...` and `dist/data/...` (see problem 47).
+  - The base `tsconfig.json` stays `noEmit`; development, lint, `start` and `start:test` are unchanged.
+  - New scripts: `build`, `start:prod`, `db:migrate:prod` and `make-admin:prod`. The `:prod` scripts run the compiled JavaScript with plain `node` and read the environment (no `--env-file`).
+- **Production migrations:** `src/db/migrate.ts` uses `drizzle-orm/neon-serverless/migrator` with a WebSocket `Pool`, so drizzle-kit stays a devDependency.
+  - All pending migrations run in a single transaction (problem 45).
+  - It uses the same journal table as drizzle-kit (`drizzle.__drizzle_migrations`, checked in drizzle-orm's source), so migrations already applied with `npm run db:migrate` are skipped.
+- **`Dockerfile`** (root of `patientor/`, multi-stage, `node:24-slim`):
+  - the frontend stage runs `npm ci` and `npm run build`;
+  - the backend stage runs `npm ci`, `npm run build` (tsc typechecks and emits) and `npm prune --omit=dev`;
+  - the runtime image keeps `node_modules`, `dist`, `drizzle/` and the frontend build in `/app/public`. It sets `NODE_ENV=production`, `PORT=3001` and `FRONTEND_DIST`, runs as the `node` user, and starts with `CMD ["node", "dist/src/index.js"]` (no npm wrapper, so SIGTERM reaches the server).
+- **`.dockerignore`:** excludes `node_modules`, `dist`, every `.env*`, tests, `backend/requests`, docs, `*.md`, `gitlog.txt` and the deployment files themselves.
+- **`fly.toml`:**
+  - `app = 'patientor-danilordossantos'`, `primary_region = 'gru'`;
+  - `[env]` with `NODE_ENV = 'production'` and `PORT = '3001'`;
+  - `release_command = 'npm run db:migrate:prod'`;
+  - `internal_port = 3001`, `force_https`, auto stop/start and `min_machines_running = 0`;
+  - an HTTP check on `GET /api/health`;
+  - a 256 MB shared VM.
+- **Testing routes in production:** they are registered only when `NODE_ENV === 'test'` (Stage 6.5), and both the image and `fly.toml` set `production`. Verified with the compiled server: `POST /api/testing/reset` returns 404 `unknown endpoint`.
+- **Secrets** (set by the developer): `DATABASE_URL` (production Neon database, never the test branch) and `SECRET`. Documented in the README's new "Deployment" section, with the exact commands, the cold-start note and `make-admin:prod` through `fly ssh console`.
+- **`make-admin`:** the usage message now mentions `make-admin:prod`.
+
+**Verification (no database, no Docker, no flyctl):**
+- `tsc --noEmit` and lint passed in the backend. `npm run build` and lint passed in the frontend. The backend build (`npm run build`) emitted `dist/`.
+- The compiled server was started with `NODE_ENV=production`, the frontend build in `FRONTEND_DIST`, and a fake `DATABASE_URL` on the `.invalid` domain, which never resolves. Only routes that do not query the database were called:
+  - `/api/health` returned 200 JSON;
+  - `/`, `/patients/123` and `/admin/users` returned `index.html`, and `/vite.svg` was served as a static file;
+  - `/api/nope` and `/api` returned 404 JSON;
+  - `POST /api/testing/reset` returned 404;
+  - `/api/patients` returned 401 `token missing`.
+- `vite preview` on port 4173, with the backend on 3001, forwarded `/api/health` and `/api/testing/reset` to the backend through `preview.proxy`, and served `/patients/123`.
+- Failure paths: a missing `FRONTEND_DIST` stops the server; `db:migrate:prod` without `DATABASE_URL` fails with a clear message.
+- The frontend bundle no longer contains `localhost:3001`.
+- **Not verified here** (the workflows and test projects are outside the sandbox): the E2E workflow itself, the Docker build and the deploy. See "To check" below.
+
+**To check (developer):**
+- `.github/workflows/patientor-e2e-tests.yml`: it must start the backend on port 3001 and serve the frontend with `vite preview` from `patientor/frontend`, so `vite.config.ts` (and its proxy) is loaded. If a step sets a `VITE_*` API URL or relies on the frontend calling `localhost:3001` directly, that is no longer used.
+- Local E2E: unchanged (`npm run dev` now proxies `/api`). Test helpers that call the backend directly at `http://localhost:3001/api/...` keep working.
+- `git diff frontend/src/constants.ts` (problem 51).
+
+**Commit:** proposed at the end of the stage.
+
 ## Problem log
 
 ### Stage 1
@@ -317,3 +371,26 @@ First reviewed the existing tests and workflows and listed what the database and
     - **Cause:** the check was wired to the field's `onBlur` (Stage 4). The E2E tests clicked the Email field to trigger it, so they passed either way.
     - **Fix:** a `useEffect` on the username starts a 400 ms timer. Each change clears the previous result, and the effect cleanup cancels the pending timer and aborts the in-flight request (`AbortController`; `checkAvailability` now accepts a `signal`), so a slow answer for an older value is never shown. This replaces the `useRef` with the latest value. State is only set inside the timer and request callbacks, so the `react-hooks/set-state-in-effect` rule is respected (see problem 26). The E2E tests no longer click another field, so they now prove the check runs while typing.
     - **Commit:** `61152ad fix(frontend): check username availability while typing (debounced)`.
+
+### Stage 8
+
+44. **drizzle-kit is not in the production image.** The `release_command` must run the migrations, but `npm prune --omit=dev` removes drizzle-kit, a devDependency.
+    - **Decision (developer review):** keep drizzle-kit as a devDependency. `src/db/migrate.ts` uses drizzle-orm's programmatic `migrate()`, compiled with the rest of the backend and run by `npm run db:migrate:prod`.
+45. **The `neon-http` migrator is not transactional.** Found by reading `drizzle-orm/neon-http/migrator.js` before using it.
+    - **Cause:** it sends every SQL statement as a separate HTTP request with no transaction, and writes the journal rows only at the end. A migration failing halfway would leave the schema half-applied, and the next run would fail on the statements that had already run.
+    - **Fix:** `migrate.ts` opens a WebSocket `Pool` (`drizzle-orm/neon-serverless`). Its migrator goes through the pg-core dialect, which wraps every pending migration and its journal row in one transaction. Node 22+ has a global `WebSocket`, so the `ws` package is not needed. The app itself still uses `neon-http`.
+46. **A relative `/api` would have broken the E2E workflow.** The plan used `import.meta.env.DEV ? 'http://localhost:3001/api' : '/api'`, but the E2E workflow tests a production build served by `vite preview`, so the frontend would call `/api` on the preview server.
+    - **Fix (developer review):** the frontend always uses `/api`, and `vite.config.ts` forwards `/api` to `http://localhost:3001` in both `server.proxy` and `preview.proxy` (Full Stack Open part 3). Checked locally with `vite preview`.
+47. **Compiling the backend to JavaScript.**
+    - **Cause:** the sources import `./x.ts` (`allowImportingTsExtensions`, `noEmit`), and `src/db/seeder.ts` imports `../../data/*.ts`, which is outside `src`. `rootDir: "src"` would reject those imports.
+    - **Fix:** `tsconfig.build.json` with `rewriteRelativeImportExtensions` (TypeScript 5.7+), `rootDir: "."` and `include: ["src", "data"]`. The output is `dist/src/...` and `dist/data/...`, so the scripts run `dist/src/index.js`. The seeder is needed in the image because `index.ts` imports the testing router statically, even though it is never registered in production.
+48. **The migrations folder path differs between `src` and `dist`.** A path built from `import.meta.dirname` would point to different places in the two layouts.
+    - **Fix:** `./drizzle`, relative to the working directory, like `out` in `drizzle.config.ts`. npm scripts always run from the backend folder (`/app` in the image), including the `release_command`.
+49. **`res.sendFile` needs an absolute path.** A relative `FRONTEND_DIST` (as in the local smoke test) would make every SPA fallback fail.
+    - **Fix:** `config.ts` resolves it with `path.resolve`. The server also refuses to start if `index.html` is missing, instead of returning errors on every page.
+50. **ESLint would lint `dist/`.** ESLint does not read `.gitignore`, and the compiled `.js` files now live in `backend/dist`.
+    - **Fix:** `ignores: ['dist/']` in `eslint.config.mjs`.
+51. **`frontend/src/constants.ts` overwritten by mistake.** While switching `apiBaseUrl` to `/api`, Claude Code rewrote the whole file after reading only its first line, and deleted `USERNAME_PATTERN`, `USERNAME_RULES` and `MIN_PASSWORD_LENGTH`.
+    - **Detected by:** `npm run build` (tsc) in the frontend, before anything was committed.
+    - **Fix:** restored from the backend rules (`UsernameSchema`, the password `min(8)`) and from the previous production bundle in `frontend/dist`. The developer should still check the file with `git diff` (the original comments may differ).
+    - **Lesson:** read the whole file before replacing it.
