@@ -149,10 +149,19 @@ First reviewed the existing tests and workflows and listed what the database and
   - the backend log is shown when a step fails;
   - both workflows share one concurrency group.
 
-**Commit:** proposed at the end of the stage (see the developer's `git log`).
+**Verification:** the developer ran every test locally against the test database: 39 API tests and 14 E2E tests passed.
 
-### Next
-Stage 7 (README).
+**How to run the tests:** the step-by-step guide written during this stage (`REVIEW.md`) is kept out of the repository (excluded locally). The test commands are in the README's "Testing" section instead.
+
+**Commit:** `e342874`.
+
+### Stage 7 – README
+- Rewrote `patientor/README.md` in English: problem statement, features and tech stack, getting started, testing (local and CI), screenshots, AI-assisted development, and a summary of the problems solved (linking back to this log).
+- Created `docs/images/README.md`, listing the screenshots and the GIF the developer captures by hand.
+- Corrected the README's "AI-assisted development" table (files and commits per stage) from the real `git log --stat`, since the sandbox cannot read `.git`.
+- The sign-up username check now runs while typing, debounced (400 ms), as originally specified, instead of on blur (problem 43).
+
+**Commit:** proposed at the end of the stage (see the developer's `git log`).
 
 ## Problem log
 
@@ -301,3 +310,10 @@ Stage 7 (README).
     - **Fix:** the test files were typechecked with the backend's compiler (`../patientor/backend/node_modules/.bin/tsc`).
 42. **Different Playwright versions.** `patientor-api-tests/package.json` asked for `^1.42.1`, while its lock file and the E2E project already used 1.64.1.
     - **Fix:** both now ask for `^1.64.1`.
+
+### Stage 7
+
+43. **The sign-up username check only ran on blur.** Found while writing the README: the feature list said "as you type", but the code checked when the field lost focus, which is not what was originally specified.
+    - **Cause:** the check was wired to the field's `onBlur` (Stage 4). The E2E tests clicked the Email field to trigger it, so they passed either way.
+    - **Fix:** a `useEffect` on the username starts a 400 ms timer. Each change clears the previous result, and the effect cleanup cancels the pending timer and aborts the in-flight request (`AbortController`; `checkAvailability` now accepts a `signal`), so a slow answer for an older value is never shown. This replaces the `useRef` with the latest value. State is only set inside the timer and request callbacks, so the `react-hooks/set-state-in-effect` rule is respected (see problem 26). The E2E tests no longer click another field, so they now prove the check runs while typing.
+    - **Commit:** `61152ad fix(frontend): check username availability while typing (debounced)`.
