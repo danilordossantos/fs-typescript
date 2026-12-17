@@ -29,9 +29,8 @@ test.describe('Authentication', () => {
     await page.getByRole('link', { name: 'Sign up' }).click();
     await expect(page).toHaveURL(/\/signup$/);
 
+    // The availability check runs while typing (debounced), without leaving the field.
     await page.getByLabel(/^Username/).fill('new_person');
-    // The availability check runs when the field loses focus.
-    await page.getByLabel(/^Email/).click();
     await expect(page.getByText('Username available')).toBeVisible();
 
     await page.getByLabel(/^Email/).fill('new.person@example.com');
@@ -47,11 +46,9 @@ test.describe('Authentication', () => {
     await page.goto('/signup');
 
     await page.getByLabel(/^Username/).fill(regularUser.username);
-    await page.getByLabel(/^Email/).click();
     await expect(page.getByText('This username is already taken')).toBeVisible();
 
     await page.getByLabel(/^Username/).fill('Admin');
-    await page.getByLabel(/^Email/).click();
     await expect(page.getByText('This username is reserved')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign up' })).toBeDisabled();
   });

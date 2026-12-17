@@ -7,8 +7,9 @@ const signUp = async (values: SignUpValues) => {
   return data;
 };
 
-const checkAvailability = async (username: string) => {
-  const { data } = await apiClient.get<UsernameAvailability>('/users/availability', { params: { username } });
+// The signal lets the sign-up page abort a check that is no longer needed.
+const checkAvailability = async (username: string, signal?: AbortSignal) => {
+  const { data } = await apiClient.get<UsernameAvailability>('/users/availability', { params: { username }, signal });
   return data;
 };
 

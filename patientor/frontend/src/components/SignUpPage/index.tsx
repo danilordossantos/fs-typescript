@@ -1,4 +1,4 @@
-import { SyntheticEvent, useRef, useState } from "react";
+import { SyntheticEvent, useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Link, Paper, TextField, Typography } from '@mui/material';
 
@@ -12,6 +12,8 @@ interface Props {
   onLogin: (user: LoggedUser) => void;
 }
 
+// Wait this long after the last keystroke before checking the username.
+const USERNAME_CHECK_DELAY_MS = 400;
 
 const SignUpPage = ({ onLogin }: Props) => {
   const [username, setUsername] = useState('');
@@ -21,42 +23,46 @@ const SignUpPage = ({ onLogin }: Props) => {
   const [usernameError, setUsernameError] = useState<string>();
   // True only after the backend confirmed the current username is free.
   const [usernameAvailable, setUsernameAvailable] = useState(false);
-  // Latest typed value, so a slow availability response for an older value is ignored.
-  const latestUsername = useRef('');
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
 
   const passwordTooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
   const passwordsDiffer = passwordConfirmation.length > 0 && password !== passwordConfirmation;
 
-  // Checked when the username field loses focus, so the user learns early that a name is taken.
-  const checkUsername = async () => {
+  // Checked while the user types, debounced: each change cancels the pending
+  // check (and aborts its request), so only the latest value is ever shown.
+  // State is only set inside the timer and the request callbacks, never
+  // synchronously in the effect; onChange clears the previous result.
+  useEffect(() => {
     const trimmed = username.trim();
-    setUsernameAvailable(false);
     if (trimmed === '') {
-      setUsernameError(undefined);
       return;
     }
-    if (!USERNAME_PATTERN.test(trimmed)) {
-      setUsernameError('3-20 characters: letters, numbers and underscores only');
-      return;
-    }
-    try {
-      const result = await userService.checkAvailability(trimmed);
-      if (latestUsername.current.trim() !== trimmed) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      if (!USERNAME_PATTERN.test(trimmed)) {
+        setUsernameError('3-20 characters: letters, numbers and underscores only');
         return;
       }
-      if (result.available) {
-        setUsernameError(undefined);
-        setUsernameAvailable(true);
-      } else {
-        setUsernameError(result.reason === 'taken' ? 'This username is already taken' : 'This username is reserved');
-      }
-    } catch {
-      // The backend validates again on submit, so a failed check is not an error here.
-      setUsernameError(undefined);
-    }
-  };
+      userService.checkAvailability(trimmed, controller.signal)
+        .then(result => {
+          if (result.available) {
+            setUsernameAvailable(true);
+          } else {
+            setUsernameError(result.reason === 'taken' ? 'This username is already taken' : 'This username is reserved');
+          }
+        })
+        .catch(() => {
+          // Aborted (the value changed) or failed: the backend validates again
+          // on submit, so a failed check is not shown as an error.
+        });
+    }, USERNAME_CHECK_DELAY_MS);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [username]);
 
   const handleSignUp = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -92,11 +98,9 @@ const SignUpPage = ({ onLogin }: Props) => {
           value={username}
           onChange={({ target }) => {
             setUsername(target.value);
-            latestUsername.current = target.value;
             setUsernameError(undefined);
             setUsernameAvailable(false);
           }}
-          onBlur={() => void checkUsername()}
           error={usernameError !== undefined}
           color={usernameAvailable ? 'success' : 'primary'}
           helperText={usernameError
