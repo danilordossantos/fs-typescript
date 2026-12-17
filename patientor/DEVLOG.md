@@ -217,6 +217,28 @@ First presented the plan (written to the local `REVIEW.md`). The developer appro
 
 **Commit:** proposed at the end of the stage.
 
+### Stage 9 – README for recruiters and reviewers
+The app is live at https://patientor-danilordossantos.fly.dev. `README.md` was rewritten so a reviewer understands the project in about 30 seconds, with the technical detail further down. Only facts already in the code, this log and the previous README were used.
+
+- **Top:** name, one-line description, live demo link, CI badges for `patientor-api-tests.yml` and `patientor-e2e-tests.yml` (repository `danilordossantos/fs-typescript`), and `admin-flow.gif`.
+- **New sections:**
+  - "The problem and the solution" (clinic staff and administrators, in plain language);
+  - "Key features", written from the user's point of view;
+  - "Try it": public sign-up creates a regular user, admin features are in the screenshots, the cold start, and a request not to enter real personal data, since patients are shared by every logged-in user;
+  - a short tech stack table (frontend, backend, database, auth, testing, deploy);
+  - "Architecture": a Mermaid diagram (browser → Fly.io app with Express serving the SPA and `/api` → Neon PostgreSQL) and one paragraph;
+  - "Author", with a LinkedIn placeholder for the developer to fill in.
+- **Shortened:**
+  - Getting started, Testing and Deployment are now short summaries in the README;
+  - "AI-assisted development" is a short, honest paragraph that links to this log;
+  - "Problems solved" lists 5 problems, one line each (24, 27, 5, 33, 45), linking to this log.
+- **New `docs/DEVELOPMENT.md`:** the full Getting started, Testing (local and CI) and Deployment sections, moved unchanged from the previous README, plus the live URL, and the stage-by-stage table of files and commits ("Development history", with a Stage 9 row).
+- **Screenshots:** four image files had an upper-case `.PNG` extension; the developer renamed them to lowercase `.png`, so the links match (problem 52).
+
+**Verification:** a script checked that every relative link in `README.md`, `docs/DEVELOPMENT.md` and `docs/images/README.md` points to an existing file, with the exact case. The badges and the Mermaid diagram render only on GitHub, so they could not be checked here.
+
+**Commit:** proposed at the end of the stage.
+
 ## Problem log
 
 ### Stage 1
@@ -394,3 +416,10 @@ First presented the plan (written to the local `REVIEW.md`). The developer appro
     - **Detected by:** `npm run build` (tsc) in the frontend, before anything was committed.
     - **Fix:** restored from the backend rules (`UsernameSchema`, the password `min(8)`) and from the previous production bundle in `frontend/dist`. The developer should still check the file with `git diff` (the original comments may differ).
     - **Lesson:** read the whole file before replacing it.
+
+
+### Stage 9
+
+52. **Four screenshot links would have been broken on GitHub.** Found while checking the image links for the new README.
+    - **Cause:** the files in `docs/images/` were `signup.PNG`, `patient-list.PNG`, `patient-page.PNG` and `admin-users.PNG` (upper-case extension), but the Stage 7 README linked to `.png`. GitHub serves files case-sensitively, so those images would not show.
+    - **Fix:** the developer renamed the four files to lowercase `.png` with `git mv`, so the README links and the list in `docs/images/README.md` use `.png` for every screenshot. A script checks every relative link against the files on disk, with the exact case.

@@ -1,6 +1,6 @@
 # Screenshots
 
-Images used by the main [README](../../README.md#screenshots). They are captured by hand and added to this folder with these exact names:
+Images used by the main [README](../../README.md#screenshots). They are captured by hand and added to this folder with these exact names (lowercase; GitHub file names are case-sensitive):
 
 | File | What it shows |
 | --- | --- |
